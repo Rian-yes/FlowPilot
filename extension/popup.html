@@ -5,23 +5,34 @@
   <title>FlowPilot Companion</title>
   <style>
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { width: 340px; margin: 0; padding: 14px; background: #090d16; color: #f1f5f9; }
+    body { width: 400px; max-height: 590px; overflow-y: auto; margin: 0; padding: 14px; background: #FAF5EB; color: #1F1610; }
     .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-    .title { font-size: 15px; font-weight: 700; color: #38bdf8; }
-    .badge { font-size: 11px; padding: 2px 8px; border-radius: 9999px; background: rgba(34,197,94,0.15); color: #4ade80; border: 1px solid rgba(34,197,94,0.3); }
-    .badge.err { background: rgba(239,68,68,0.15); color: #f87171; border-color: rgba(239,68,68,0.3); }
-    label { display: block; font-size: 11px; color: #94a3b8; margin-bottom: 4px; margin-top: 8px; }
-    input, select { width: 100%; padding: 7px 10px; border-radius: 8px; border: 1px solid #1e293b; background: #0f172a; color: #f8fafc; font-size: 12.5px; }
-    .row { display: flex; gap: 6px; margin-top: 10px; }
-    .tabs { display: flex; gap: 4px; margin: 12px 0; background: #0f172a; padding: 4px; border-radius: 8px; }
-    .tab { flex: 1; padding: 6px; border: none; border-radius: 6px; background: transparent; color: #94a3b8; font-size: 11.5px; font-weight: 600; cursor: pointer; }
-    .tab.active { background: #1e293b; color: #38bdf8; }
+    .title { font-size: 15px; font-weight: 700; color: #C2410C; }
+    .badge { font-size: 10.5px; padding: 2px 8px; border-radius: 9999px; background: rgba(22,163,74,0.12); color: #15803D; border: 1px solid rgba(22,163,74,0.32); }
+    .badge.err { background: rgba(234,88,12,0.12); color: #C2410C; border-color: rgba(234,88,12,0.35); }
+    label { display: block; font-size: 11px; color: #6B5B4E; margin-bottom: 3px; margin-top: 8px; font-weight: 500; }
+    input, select, textarea { width: 100%; padding: 6px 9px; border-radius: 7px; border: 1px solid rgba(140,88,45,0.26); background: #FFFFFF; color: #1F1610; font-size: 12px; outline: none; }
+    input:focus, select:focus, textarea:focus { border-color: #EA580C; box-shadow: 0 0 0 2px rgba(234,88,12,0.14); }
+    .row { display: flex; gap: 6px; align-items: center; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .tabs { display: flex; gap: 4px; margin: 10px 0; background: #F2E8D8; padding: 4px; border-radius: 8px; border: 1px solid rgba(140,88,45,0.14); }
+    .tab { flex: 1; padding: 6px 4px; border: none; border-radius: 6px; background: transparent; color: #6B5B4E; font-size: 11.5px; font-weight: 600; cursor: pointer; }
+    .tab.active { background: #FFFFFF; color: #EA580C; box-shadow: 0 1px 4px rgba(120,75,40,0.12); }
     .panel { display: none; }
     .panel.active { display: block; }
-    .btn { width: 100%; margin-top: 12px; padding: 9px 12px; border: none; border-radius: 8px; font-size: 12.5px; font-weight: 600; cursor: pointer; background: #22c55e; color: #052e16; }
-    .btn.cyan { background: #0284c7; color: #fff; }
-    .btn.sm { width: auto; margin-top: 0; padding: 7px 10px; }
-    .status { margin-top: 10px; font-size: 11.5px; color: #94a3b8; min-height: 16px; }
+    .btn { width: 100%; margin-top: 9px; padding: 8px 10px; border: none; border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer; background: linear-gradient(135deg, #F97316, #EA580C); color: #FFFFFF; box-shadow: 0 2px 8px rgba(234,88,12,0.22); }
+    .btn.cyan { background: rgba(234,88,12,0.11); color: #9A3412; border: 1px solid rgba(234,88,12,0.34); box-shadow: none; }
+    .btn.muted { background: #FFFFFF; color: #4A382B; border: 1px solid rgba(140,88,45,0.24); box-shadow: none; }
+    .btn.danger { background: rgba(220,38,38,0.10); color: #B91C1C; border: 1px solid rgba(220,38,38,0.32); box-shadow: none; }
+    .btn.sm { width: auto; margin-top: 0; padding: 5px 9px; font-size: 11px; }
+    .card { border: 1px solid rgba(140,88,45,0.16); border-radius: 9px; padding: 9px 10px; background: #FFFDF9; margin-top: 8px; box-shadow: 0 2px 8px rgba(120,75,40,0.05); }
+    .list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+    .item { border: 1px solid rgba(140,88,45,0.16); border-radius: 8px; padding: 8px; background: #FFFDF9; }
+    .item-title { font-size: 12px; font-weight: 600; color: #1F1610; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .item-sub { font-size: 10.5px; color: #6B5B4E; font-family: ui-monospace, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
+    details { border: 1px solid rgba(140,88,45,0.16); border-radius: 8px; padding: 7px 9px; margin-top: 8px; background: #FAF3E6; }
+    summary { font-size: 11.5px; font-weight: 600; color: #C2410C; cursor: pointer; }
+    .status { margin-top: 10px; font-size: 11.5px; color: #6B5B4E; min-height: 16px; word-break: break-word; font-weight: 500; }
   </style>
 </head>
 <body>
@@ -30,44 +41,168 @@
     <span class="badge err" id="connBadge">Checking…</span>
   </div>
 
-  <label>FlowPilot Backend URL</label>
-  <div class="row" style="margin-top:0;">
-    <input id="serverUrl" placeholder="http://127.0.0.1:8080" />
+  <div class="row">
+    <input id="serverUrl" placeholder="http://127.0.0.1:8080" style="flex:1;" />
     <button class="btn cyan sm" id="saveServerBtn">Connect</button>
   </div>
 
   <div class="tabs">
     <button class="tab active" data-tab="monitor">🎯 Monitor</button>
-    <button class="tab" data-tab="session">🍪 Session</button>
+    <button class="tab" data-tab="session">🍪 Sessions</button>
     <button class="tab" data-tab="autofill">⚡ Autofill</button>
   </div>
 
+  <!-- 1. MONITOR TAB -->
   <div class="panel active" id="tab-monitor">
-    <label>Target Name</label>
-    <input id="monName" placeholder="e.g. Job Portal Alerts" />
-    <div class="row">
-      <div style="flex:1;">
-        <label>Interval (min)</label>
-        <input id="monInterval" type="number" value="15" min="1" />
+    <div class="card" style="margin-top:0;">
+      <div class="row" style="justify-content:space-between;">
+        <strong style="font-size:12px;color:#C2410C;" id="monFormTitle">New Monitoring Target</strong>
+        <button class="btn muted sm" type="button" id="monResetBtn" style="display:none;">+ New</button>
       </div>
-      <div style="flex:1.4;">
-        <label>Saved Session</label>
-        <select id="monSession"><option value="">None (Public)</option></select>
+      <input type="hidden" id="monEditId" />
+      <label>Target Name</label>
+      <input id="monName" placeholder="e.g. Job Portal Alerts" />
+      <label>Target URL</label>
+      <input id="monUrl" placeholder="https://..." />
+      <div class="grid2">
+        <div>
+          <label>Track Mode</label>
+          <select id="monMode">
+            <option value="number">Number / Badge</option>
+            <option value="text">Text / Element</option>
+            <option value="ai">AI Vision</option>
+          </select>
+        </div>
+        <div>
+          <label>Diff Mode</label>
+          <select id="monDiffMode">
+            <option value="added">Only New Lines</option>
+            <option value="full">Full Before/After</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid2">
+        <div><label>Interval (min)</label><input id="monInterval" type="number" value="15" min="1" /></div>
+        <div><label>Saved Session</label><select id="monSession"><option value="">None (Public)</option></select></div>
+      </div>
+      <label>CSS Selector</label>
+      <input id="monSelector" placeholder="Auto-filled by Picker or type CSS" />
+
+      <details>
+        <summary>Filters, Conditions &amp; Pre-Click</summary>
+        <label>Ignore / Strip Selectors (comma-separated)</label>
+        <input id="monIgnore" placeholder="e.g. .notif-time, button" />
+        <div class="grid2">
+          <div><label>Only If Contains</label><input id="monContains" placeholder="Intern, Drive" /></div>
+          <div><label>Ignore If Contains</label><input id="monExclude" placeholder="Closed" /></div>
+        </div>
+        <div class="grid2">
+          <div>
+            <label>Number Rule</label>
+            <select id="monNumCond">
+              <option value="any">Any Change</option>
+              <option value="increased">Increased</option>
+              <option value="decreased">Decreased</option>
+              <option value="below">Below (&lt; X)</option>
+              <option value="above">Above (&gt; X)</option>
+            </select>
+          </div>
+          <div><label>Threshold X</label><input id="monThreshold" type="number" step="any" placeholder="500" /></div>
+        </div>
+        <label>Pre-Check Click Selector</label>
+        <input id="monPreClick" placeholder="e.g. button[aria-label='Notifications']" />
+      </details>
+
+      <div class="grid2" style="margin-top:4px;">
+        <button class="btn cyan" type="button" id="launchPickerBtn">🎯 Pick in Tab</button>
+        <button class="btn" type="button" id="saveTargetBtn">💾 Save Target</button>
       </div>
     </div>
-    <button class="btn cyan" id="launchPickerBtn">🎯 Pick Element in This Tab</button>
+
+    <div class="row" style="justify-content:space-between;margin-top:10px;">
+      <strong style="font-size:12px;">Monitored Portals</strong>
+      <button class="btn muted sm" id="refreshTargetsBtn">↻ Refresh</button>
+    </div>
+    <div id="targetsList" class="list"></div>
   </div>
 
+  <!-- 2. SESSIONS & ALERTS TAB -->
   <div class="panel" id="tab-session">
-    <label>Session Name (optional)</label>
-    <input id="sessName" placeholder="Leave blank to auto-generate" />
-    <button class="btn" id="syncSessionBtn">🍪 Capture Current Tab Cookies &amp; Storage</button>
+    <div class="card" style="margin-top:0;">
+      <strong style="font-size:12px;color:#C2410C;">Capture Active Tab Login</strong>
+      <label>Session Name (optional)</label>
+      <input id="sessName" placeholder="Leave blank to auto-generate" />
+      <div class="grid2" style="margin-top:4px;">
+        <button class="btn" id="syncSessionBtn">🍪 Capture &amp; Upload</button>
+        <button class="btn muted" id="exportSessionBtn">📋 Copy Cookies JSON</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <strong style="font-size:12px;color:#C2410C;">Phone Push Topic (ntfy.sh)</strong>
+      <div class="row" style="margin-top:6px;">
+        <input id="ntfyTopicInput" placeholder="flowpilot-alerts-..." style="flex:1;" />
+        <button class="btn cyan sm" id="saveNtfyBtn">Save</button>
+      </div>
+    </div>
+
+    <div class="row" style="justify-content:space-between;margin-top:10px;">
+      <strong style="font-size:12px;">Saved Sessions</strong>
+      <button class="btn muted sm" id="refreshSessionsBtn">↻ Refresh</button>
+    </div>
+    <div id="sessionsList" class="list"></div>
   </div>
 
+  <!-- 3. AUTOFILL TAB -->
   <div class="panel" id="tab-autofill">
-    <label>Active Persona</label>
-    <select id="afProfile"></select>
-    <button class="btn" id="autofillBtn">⚡ Autofill Form on This Page</button>
+    <div class="row" style="justify-content:space-between;align-items:flex-end;">
+      <div style="flex:1;">
+        <label style="margin-top:0;">Active Persona (works offline too)</label>
+        <select id="afProfile"></select>
+      </div>
+      <button class="btn muted sm" id="newProfileBtn">+ New</button>
+      <button class="btn cyan sm" id="editProfileBtn">Edit</button>
+    </div>
+
+    <div class="grid2" style="margin-top:4px;">
+      <button class="btn" id="autofillBtn">⚡ Autofill Page</button>
+      <button class="btn cyan" id="teachFieldBtn">🎯 Teach Field</button>
+    </div>
+
+    <div class="card" id="profileEditorCard" style="display:none;">
+      <div class="row" style="justify-content:space-between;">
+        <strong style="font-size:12px;color:#C2410C;" id="peTitle">Edit Persona</strong>
+        <button class="btn muted sm" id="peCloseBtn">✕</button>
+      </div>
+      <input type="hidden" id="peId" />
+      <label>Profile Name</label>
+      <input id="peName" placeholder="e.g. Primary Profile" />
+      <div class="grid2">
+        <div><label>Full Name</label><input class="pe-std" data-key="full_name" /></div>
+        <div><label>Email</label><input class="pe-std" data-key="email" /></div>
+        <div><label>Phone</label><input class="pe-std" data-key="phone" /></div>
+        <div><label>Date of Birth</label><input class="pe-std" data-key="date_of_birth" placeholder="14 Dec, 2005" /></div>
+        <div><label>College / Company</label><input class="pe-std" data-key="company" /></div>
+        <div><label>Job / Degree</label><input class="pe-std" data-key="job_title" /></div>
+      </div>
+      <div class="row" style="justify-content:space-between;margin-top:8px;">
+        <label style="margin:0;">Custom Fields (ABC ID, License, etc.)</label>
+        <button class="btn cyan sm" type="button" id="peAddCustomBtn">+ Field</button>
+      </div>
+      <div id="peCustomBox" class="list"></div>
+      <div class="grid2" style="margin-top:6px;">
+        <button class="btn" type="button" id="peSaveBtn">💾 Save Persona</button>
+        <button class="btn danger" type="button" id="peDeleteBtn" style="display:none;">Delete</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <strong style="font-size:12px;color:#C2410C;">Upload Resume / Marksheet PDF</strong>
+      <div class="row" style="margin-top:6px;">
+        <input type="file" id="extPdfInput" accept=".pdf" style="flex:1;padding:4px;" />
+        <button class="btn cyan sm" id="extPdfUploadBtn">Extract</button>
+      </div>
+    </div>
   </div>
 
   <div class="status" id="statusMsg"></div>
