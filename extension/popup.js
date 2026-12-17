@@ -212,22 +212,51 @@ document.getElementById("saveTargetBtn").addEventListener("click", async () => {
   } catch (e) { setStatus(e.message, true); }
 });
 
+function isInjectableUrl(url) {
+  return typeof url === "string" && /^https?:\/\//i.test(url);
+}
+
 document.getElementById("launchPickerBtn").addEventListener("click", async () => {
   const tab = await getActiveTab();
-  if (!tab?.id) return setStatus("No active tab found.", true);
   const payload = buildTargetPayload();
   await chrome.storage.local.set({
     pendingMonitorConfig: {
       editId: document.getElementById("monEditId").value || null,
-      name: payload.name || tab.title || "Monitored Target",
+      name: payload.name || tab?.title || "Monitored Target",
       interval_minutes: payload.interval_minutes,
       session_name: payload.session_name,
       diff_mode: payload.extraction_schema.diff_mode,
       conditions: payload.extraction_schema.conditions || {}
     }
   });
-  await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["picker.js"] });
-  window.close();
+
+  const targetUrl = payload.url;
+  const tabReady = tab?.id && isInjectableUrl(tab.url);
+  let sameSite = tabReady;
+  if (tabReady && isInjectableUrl(targetUrl)) {
+    try { sameSite = new URL(tab.url).origin === new URL(targetUrl).origin; } catch (_) {}
+  }
+
+  if (tabReady && sameSite) {
+    try {
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["picker.js"] });
+      window.close();
+      return;
+    } catch (e) {
+      setStatus(e.message, true);
+      return;
+    }
+  }
+
+  if (isInjectableUrl(targetUrl)) {
+    setStatus(`Opening ${targetUrl}…`);
+    chrome.runtime.sendMessage({ type: "FLOWPILOT_OPEN_AND_PICK", url: targetUrl }, (res) => {
+      if (res?.ok) window.close();
+      else setStatus(res?.error || "Could not open target URL.", true);
+    });
+  } else {
+    setStatus("Open an http(s) website tab or enter a Target URL first (cannot run on chrome:// pages).", true);
+  }
 });
 
 // ---------------- SESSIONS & ALERTS TAB ----------------
@@ -448,7 +477,9 @@ document.getElementById("extPdfUploadBtn").addEventListener("click", async () =>
 
 document.getElementById("autofillBtn").addEventListener("click", async () => {
   const tab = await getActiveTab();
-  if (!tab?.id) return setStatus("No active tab.", true);
+  if (!tab?.id || !isInjectableUrl(tab.url)) {
+    return setStatus("Open an http(s) webpage first (cannot autofill chrome:// pages).", true);
+  }
   const prof = getActiveExtProfile();
   if (!prof?.data) return setStatus("No persona selected.", true);
 
@@ -487,7 +518,9 @@ document.getElementById("autofillBtn").addEventListener("click", async () => {
 
 document.getElementById("teachFieldBtn").addEventListener("click", async () => {
   const tab = await getActiveTab();
-  if (!tab?.id) return setStatus("No active tab.", true);
+  if (!tab?.id || !isInjectableUrl(tab.url)) {
+    return setStatus("Open an http(s) webpage first (cannot run on chrome:// pages).", true);
+  }
   const prof = getActiveExtProfile();
   const keys = prof?.data ? Object.keys(prof.data).filter(k => prof.data[k] !== null && String(prof.data[k]).trim() !== "") : [];
   await chrome.storage.local.set({

@@ -98,6 +98,30 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
+  if (msg?.type === "FLOWPILOT_OPEN_AND_PICK") {
+    (async () => {
+      try {
+        const targetUrl = msg.url;
+        if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) {
+          sendResponse({ ok: false, error: "Enter a valid http(s) URL first." });
+          return;
+        }
+        const newTab = await chrome.tabs.create({ url: targetUrl, active: true });
+        const onUpdated = (tabId, info) => {
+          if (tabId === newTab.id && info.status === "complete") {
+            chrome.tabs.onUpdated.removeListener(onUpdated);
+            chrome.scripting.executeScript({ target: { tabId: newTab.id }, files: ["picker.js"] }).catch(() => {});
+          }
+        };
+        chrome.tabs.onUpdated.addListener(onUpdated);
+        sendResponse({ ok: true, tabId: newTab.id });
+      } catch (err) {
+        sendResponse({ ok: false, error: err.message });
+      }
+    })();
+    return true;
+  }
+
   if (msg?.type === "FLOWPILOT_SAVE_MAPPING") {
     (async () => {
       try {
