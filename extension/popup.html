@@ -4,52 +4,62 @@
   <meta charset="UTF-8" />
   <title>FlowPilot Companion</title>
   <style>
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { width: 400px; max-height: 590px; overflow-y: auto; margin: 0; padding: 14px; background: #FAF5EB; color: #1F1610; }
-    .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-    .title { font-size: 15px; font-weight: 700; color: #C2410C; }
-    .badge { font-size: 10.5px; padding: 2px 8px; border-radius: 9999px; background: rgba(22,163,74,0.12); color: #15803D; border: 1px solid rgba(22,163,74,0.32); }
-    .badge.err { background: rgba(234,88,12,0.12); color: #C2410C; border-color: rgba(234,88,12,0.35); }
-    label { display: block; font-size: 11px; color: #6B5B4E; margin-bottom: 3px; margin-top: 8px; font-weight: 500; }
-    input, select, textarea { width: 100%; padding: 6px 9px; border-radius: 7px; border: 1px solid rgba(140,88,45,0.26); background: #FFFFFF; color: #1F1610; font-size: 12px; outline: none; }
-    input:focus, select:focus, textarea:focus { border-color: #EA580C; box-shadow: 0 0 0 2px rgba(234,88,12,0.14); }
+    * { box-sizing: border-box; font-family: "Roboto", system-ui, -apple-system, sans-serif; }
+    body { width: 400px; max-height: 590px; overflow-y: auto; margin: 0; padding: 0; background: #FFFFFF; color: #424242; }
+    .topbar { background: #FF9800; color: #FFFFFF; padding: 10px 14px 0; box-shadow: 0 2px 6px rgba(0,0,0,0.16); }
+    .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .title { font-size: 15px; font-weight: 700; color: #FFFFFF; letter-spacing: 0.01em; }
+    .badge { font-size: 10.5px; padding: 2px 8px; border-radius: 9999px; background: rgba(255,255,255,0.22); color: #FFFFFF; border: 1px solid rgba(255,255,255,0.45); font-weight: 600; }
+    .badge.err { background: rgba(0,0,0,0.16); color: #FFF3E0; border-color: rgba(255,255,255,0.35); }
+    .tabs { display: flex; gap: 6px; margin: 6px 0 0; padding: 0; }
+    .tab { flex: 1; padding: 8px 4px; border: none; border-bottom: 3px solid transparent; background: transparent; color: rgba(255,255,255,0.78); font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.15s; }
+    .tab:hover { color: #FFFFFF; }
+    .tab.active { color: #FFFFFF; border-bottom-color: #FFFFFF; }
+    .body-wrap { padding: 12px 14px 14px; }
+    .conn-row { display: flex; gap: 6px; align-items: center; margin-bottom: 10px; }
+    label { display: block; font-size: 11px; color: #757575; margin-bottom: 3px; margin-top: 8px; font-weight: 500; }
+    input, select, textarea { width: 100%; padding: 6px 9px; border-radius: 6px; border: 1px solid #E0E0E0; background: #FFFFFF; color: #424242; font-size: 12px; outline: none; }
+    input:focus, select:focus, textarea:focus { border-color: #FF9800; box-shadow: 0 0 0 2px rgba(255,152,0,0.18); }
     .row { display: flex; gap: 6px; align-items: center; }
     .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .tabs { display: flex; gap: 4px; margin: 10px 0; background: #F2E8D8; padding: 4px; border-radius: 8px; border: 1px solid rgba(140,88,45,0.14); }
-    .tab { flex: 1; padding: 6px 4px; border: none; border-radius: 6px; background: transparent; color: #6B5B4E; font-size: 11.5px; font-weight: 600; cursor: pointer; }
-    .tab.active { background: #FFFFFF; color: #EA580C; box-shadow: 0 1px 4px rgba(120,75,40,0.12); }
     .panel { display: none; }
     .panel.active { display: block; }
-    .btn { width: 100%; margin-top: 9px; padding: 8px 10px; border: none; border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer; background: linear-gradient(135deg, #F97316, #EA580C); color: #FFFFFF; box-shadow: 0 2px 8px rgba(234,88,12,0.22); }
-    .btn.cyan { background: rgba(234,88,12,0.11); color: #9A3412; border: 1px solid rgba(234,88,12,0.34); box-shadow: none; }
-    .btn.muted { background: #FFFFFF; color: #4A382B; border: 1px solid rgba(140,88,45,0.24); box-shadow: none; }
-    .btn.danger { background: rgba(220,38,38,0.10); color: #B91C1C; border: 1px solid rgba(220,38,38,0.32); box-shadow: none; }
+    .btn { width: 100%; margin-top: 9px; padding: 8px 10px; border: none; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; background: #FF9800; color: #FFFFFF; box-shadow: 0 1px 4px rgba(0,0,0,0.14); }
+    .btn:hover { background: #FB8C00; }
+    .btn.cyan { background: #FFE0B2; color: #E65100; border: 1px solid #FFCC80; box-shadow: none; }
+    .btn.cyan:hover { background: #FFCC80; }
+    .btn.muted { background: #FAFAFA; color: #616161; border: 1px solid #E0E0E0; box-shadow: none; }
+    .btn.muted:hover { background: #F5F5F5; }
+    .btn.danger { background: #FFEBEE; color: #C62828; border: 1px solid #FFCDD2; box-shadow: none; }
     .btn.sm { width: auto; margin-top: 0; padding: 5px 9px; font-size: 11px; }
-    .card { border: 1px solid rgba(140,88,45,0.16); border-radius: 9px; padding: 9px 10px; background: #FFFDF9; margin-top: 8px; box-shadow: 0 2px 8px rgba(120,75,40,0.05); }
+    .card { border: 1px solid #EEEEEE; border-radius: 8px; padding: 9px 10px; background: #FAFAFA; margin-top: 8px; }
     .list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-    .item { border: 1px solid rgba(140,88,45,0.16); border-radius: 8px; padding: 8px; background: #FFFDF9; }
-    .item-title { font-size: 12px; font-weight: 600; color: #1F1610; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .item-sub { font-size: 10.5px; color: #6B5B4E; font-family: ui-monospace, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
-    details { border: 1px solid rgba(140,88,45,0.16); border-radius: 8px; padding: 7px 9px; margin-top: 8px; background: #FAF3E6; }
-    summary { font-size: 11.5px; font-weight: 600; color: #C2410C; cursor: pointer; }
-    .status { margin-top: 10px; font-size: 11.5px; color: #6B5B4E; min-height: 16px; word-break: break-word; font-weight: 500; }
+    .item { border: 1px solid #EEEEEE; border-radius: 8px; padding: 8px; background: #FFFFFF; }
+    .item-title { font-size: 12px; font-weight: 600; color: #424242; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .item-sub { font-size: 10.5px; color: #757575; font-family: ui-monospace, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
+    .item .badge { background: #FFF3E0; color: #E65100; border: 1px solid #FFCC80; }
+    details { border: 1px solid #EEEEEE; border-radius: 8px; padding: 7px 9px; margin-top: 8px; background: #FFF8E1; }
+    summary { font-size: 11.5px; font-weight: 600; color: #E65100; cursor: pointer; }
+    .status { margin-top: 10px; font-size: 11.5px; color: #757575; min-height: 16px; word-break: break-word; font-weight: 500; }
   </style>
 </head>
 <body>
-  <div class="head">
-    <span class="title">FlowPilot Companion</span>
-    <span class="badge err" id="connBadge">Checking…</span>
+  <div class="topbar">
+    <div class="head">
+      <span class="title">FlowPilot Companion</span>
+      <span class="badge err" id="connBadge">Checking…</span>
+    </div>
+    <div class="tabs">
+      <button class="tab active" data-tab="monitor">Monitor</button>
+      <button class="tab" data-tab="session">Sessions</button>
+      <button class="tab" data-tab="autofill">Autofill</button>
+    </div>
   </div>
 
-  <div class="row">
+  <div class="body-wrap">
+  <div class="conn-row">
     <input id="serverUrl" placeholder="http://127.0.0.1:8080" style="flex:1;" />
     <button class="btn cyan sm" id="saveServerBtn">Connect</button>
-  </div>
-
-  <div class="tabs">
-    <button class="tab active" data-tab="monitor">🎯 Monitor</button>
-    <button class="tab" data-tab="session">🍪 Sessions</button>
-    <button class="tab" data-tab="autofill">⚡ Autofill</button>
   </div>
 
   <!-- 1. MONITOR TAB -->
@@ -206,6 +216,7 @@
   </div>
 
   <div class="status" id="statusMsg"></div>
+  </div>
   <script src="popup.js"></script>
 </body>
 </html>

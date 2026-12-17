@@ -7,16 +7,16 @@
 
   const bar = document.createElement("div");
   bar.id = "fp-ext-mapper-bar";
-  bar.style.cssText = "position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483647;background:#FAF5EB;color:#1F1610;border:2px solid #EA580C;border-radius:9999px;padding:7px 14px;font:600 12px system-ui,sans-serif;box-shadow:0 10px 28px rgba(120,75,40,0.22);display:flex;align-items:center;gap:10px;";
-  bar.innerHTML = `<span>🎯 Teach FlowPilot: Click any missed form field</span><button id="fp-map-close" style="background:#EA580C;color:#fff;border:none;border-radius:9999px;padding:4px 10px;cursor:pointer;font:600 11px system-ui;">✕ Exit</button>`;
+  bar.style.cssText = "position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483647;background:#FF9800;color:#FFFFFF;border:2px solid #FFFFFF;border-radius:9999px;padding:7px 14px;font:600 12px system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,0.22);display:flex;align-items:center;gap:10px;";
+  bar.innerHTML = `<span>🎯 Teach FlowPilot: Click any missed form field</span><button id="fp-map-close" style="background:#FFFFFF;color:#E65100;border:none;border-radius:9999px;padding:4px 10px;cursor:pointer;font:600 11px system-ui;">✕ Exit</button>`;
   document.body.appendChild(bar);
 
   const box = document.createElement("div");
-  box.style.cssText = "position:fixed;z-index:2147483646;pointer-events:none;border:2px solid #EA580C;background:rgba(234,88,12,0.14);border-radius:4px;display:none;";
+  box.style.cssText = "position:fixed;z-index:2147483646;pointer-events:none;border:2px solid #FF9800;background:rgba(255,152,0,0.16);border-radius:4px;display:none;";
   document.body.appendChild(box);
 
   const popover = document.createElement("div");
-  popover.style.cssText = "position:fixed;top:56px;left:50%;transform:translateX(-50%);z-index:2147483647;background:#FAF5EB;color:#1F1610;border:2px solid #EA580C;border-radius:12px;padding:12px;width:320px;font:12.5px system-ui,sans-serif;box-shadow:0 12px 32px rgba(120,75,40,0.26);display:none;";
+  popover.style.cssText = "position:fixed;top:56px;left:50%;transform:translateX(-50%);z-index:2147483647;background:#FFFFFF;color:#424242;border:2px solid #FF9800;border-radius:10px;padding:12px;width:320px;font:12.5px system-ui,sans-serif;box-shadow:0 12px 32px rgba(0,0,0,0.22);display:none;";
   document.body.appendChild(popover);
 
   const escHtml = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -127,18 +127,18 @@
     const defaultVal = (target.value || target.textContent || "").trim() || (pData[suggested] != null ? String(pData[suggested]) : "");
 
     popover.innerHTML = `
-      <div style="font-weight:700;margin-bottom:4px;color:#C2410C;">Map Field (Type or Pick Key)</div>
-      <div style="font-size:11px;color:#6B5B4E;margin-bottom:8px;word-break:break-all;">${escHtml(activeLabel)} (${escHtml(activeSelector)})</div>
-      <label style="display:block;font-size:11px;color:#6B5B4E;margin-bottom:3px;font-weight:600;">Field Key (select or type new)</label>
-      <input id="fp-map-key" list="fp-map-datalist" value="${escHtml(keys.includes(suggested) ? suggested : (suggested || keys[0] || ""))}" placeholder="e.g. abc_id, github, cgpa" style="width:100%;padding:7px;border-radius:6px;background:#FFFFFF;color:#1F1610;border:1px solid rgba(140,88,45,0.3);margin-bottom:8px;box-sizing:border-box;" />
+      <div style="font-weight:700;margin-bottom:4px;color:#E65100;">Map Field (Type or Pick Key)</div>
+      <div style="font-size:11px;color:#757575;margin-bottom:8px;word-break:break-all;">${escHtml(activeLabel)} (${escHtml(activeSelector)})</div>
+      <label style="display:block;font-size:11px;color:#757575;margin-bottom:3px;font-weight:600;">Field Key (select or type new)</label>
+      <input id="fp-map-key" list="fp-map-datalist" value="${escHtml(keys.includes(suggested) ? suggested : (suggested || keys[0] || ""))}" placeholder="e.g. abc_id, github, cgpa" style="width:100%;padding:7px;border-radius:6px;background:#FFFFFF;color:#424242;border:1px solid #E0E0E0;margin-bottom:8px;box-sizing:border-box;" />
       <datalist id="fp-map-datalist">
         ${keys.map(k => `<option value="${escHtml(k)}"></option>`).join("")}
       </datalist>
-      <label style="display:block;font-size:11px;color:#6B5B4E;margin-bottom:3px;font-weight:600;">Value to Save in Persona (optional)</label>
-      <input id="fp-map-val" value="${escHtml(defaultVal)}" placeholder="Leave blank if already in persona" style="width:100%;padding:7px;border-radius:6px;background:#FFFFFF;color:#1F1610;border:1px solid rgba(140,88,45,0.3);margin-bottom:10px;box-sizing:border-box;" />
+      <label style="display:block;font-size:11px;color:#757575;margin-bottom:3px;font-weight:600;">Value to Save in Persona (optional)</label>
+      <input id="fp-map-val" value="${escHtml(defaultVal)}" placeholder="Leave blank if already in persona" style="width:100%;padding:7px;border-radius:6px;background:#FFFFFF;color:#424242;border:1px solid #E0E0E0;margin-bottom:10px;box-sizing:border-box;" />
       <div style="display:flex;gap:6px;justify-content:flex-end;">
-        <button id="fp-map-cancel" style="padding:6px 10px;border:1px solid rgba(140,88,45,0.25);border-radius:6px;background:#FFFFFF;color:#4A382B;cursor:pointer;">Cancel</button>
-        <button id="fp-map-save" style="padding:6px 10px;border:none;border-radius:6px;background:#EA580C;color:#FFFFFF;font-weight:700;cursor:pointer;">Save Mapping</button>
+        <button id="fp-map-cancel" style="padding:6px 10px;border:1px solid #E0E0E0;border-radius:6px;background:#FAFAFA;color:#616161;cursor:pointer;">Cancel</button>
+        <button id="fp-map-save" style="padding:6px 10px;border:none;border-radius:6px;background:#FF9800;color:#FFFFFF;font-weight:700;cursor:pointer;">Save Mapping</button>
       </div>
     `;
     popover.style.display = "block";
