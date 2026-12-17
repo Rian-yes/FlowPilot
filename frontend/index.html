@@ -1,0 +1,2705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FlowPilot — Autonomous Web State Observer &amp; Unified Notification Gateway</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+
+    :root {
+      --fp-panel: #070707;
+      --fp-chrome: #060606;
+      --fp-soft-black: #0b0b0b;
+      --fp-terminal: #141419;
+      --fp-surface: #0f1015;
+      --fp-cyan: #8ae9ff;
+      --fp-cyan-pale: #f0fcff;
+      --fp-cyan-dim: rgba(138, 233, 255, 0.13);
+      --fp-green: #20d761;
+      --fp-green-electric: #00ea64;
+      --fp-green-dim: rgba(32, 215, 97, 0.14);
+      --fp-critical: #ff516b;
+      --fp-critical-dim: rgba(255, 81, 107, 0.14);
+      --fp-amber: #f5b942;
+      --fp-ink: #f4f7fa;
+      --fp-muted: #8c93a1;
+      --fp-faint: #575e6b;
+      --fp-border: rgba(255, 255, 255, 0.085);
+      --fp-border-strong: rgba(255, 255, 255, 0.17);
+      --fp-border-cyan: rgba(138, 233, 255, 0.36);
+      --fp-display: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --fp-body: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --fp-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --radius-sm: 10px;
+      --radius-md: 16px;
+      --radius-pill: 1000px;
+      --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%; background: var(--fp-panel); color: var(--fp-ink);
+      font-family: var(--fp-body); font-size: 14px; line-height: 1.5;
+      -webkit-font-smoothing: antialiased; overflow: hidden;
+    }
+    button, input, select, textarea { font-family: inherit; color: inherit; }
+    a { color: var(--fp-cyan); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    /* Ambient Background: FlowPilot Autonomous State-Flow & Visual Grounding Grid */
+    .fp-grid-backdrop {
+      position: fixed; inset: 0; pointer-events: none; z-index: 0;
+      background-image:
+        linear-gradient(to right, rgba(138, 233, 255, 0.032) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(138, 233, 255, 0.032) 1px, transparent 1px);
+      background-size: 64px 64px;
+      mask-image: radial-gradient(ellipse 85% 80% at 50% 45%, rgba(0,0,0,0.95) 20%, transparent 100%);
+      -webkit-mask-image: radial-gradient(ellipse 85% 80% at 50% 45%, rgba(0,0,0,0.95) 20%, transparent 100%);
+    }
+    .fp-scan-beam {
+      position: fixed; left: 0; right: 0; height: 220px; pointer-events: none; z-index: 0;
+      background: linear-gradient(180deg, transparent 0%, rgba(138, 233, 255, 0.035) 55%, rgba(32, 215, 97, 0.045) 92%, transparent 100%);
+      border-bottom: 1px solid rgba(138, 233, 255, 0.08);
+      animation: fpScanSweep 14s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    }
+    #fp-flow-canvas { position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: 0.72; }
+    .ambient-vignette {
+      position: fixed; inset: 0; pointer-events: none; z-index: 0;
+      background:
+        radial-gradient(680px 440px at 85% 8%, rgba(138, 233, 255, 0.075), transparent 68%),
+        radial-gradient(560px 420px at 12% 92%, rgba(32, 215, 97, 0.065), transparent 70%),
+        radial-gradient(circle at 50% 50%, transparent 45%, rgba(6, 6, 6, 0.74) 100%);
+    }
+
+    @keyframes fpScanSweep {
+      0%   { transform: translateY(-240px); opacity: 0; }
+      10%  { opacity: 1; }
+      88%  { opacity: 0.85; }
+      100% { transform: translateY(105vh); opacity: 0; }
+    }
+    @keyframes fpArrive {
+      from { opacity: 0; transform: translateY(18px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes fpCaret { to { visibility: hidden; } }
+    @keyframes fpPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(32, 215, 97, 0.55); }
+      65%      { box-shadow: 0 0 0 8px rgba(32, 215, 97, 0); }
+    }
+    @keyframes fpSpin { to { transform: rotate(360deg); } }
+
+    /* App Shell Layout */
+    .app-shell {
+      position: relative; z-index: 1; display: grid; grid-template-columns: 262px 1fr;
+      height: 100vh; transition: grid-template-columns 0.3s var(--ease-out-expo);
+    }
+    .app-shell.collapsed { grid-template-columns: 76px 1fr; }
+
+    /* Sidebar Navigation */
+    .sidebar {
+      background: rgba(11, 11, 11, 0.86);
+      backdrop-filter: blur(20px);
+      border-right: 1px solid var(--fp-border);
+      display: flex; flex-direction: column; padding: 16px 12px; gap: 16px; overflow-y: auto;
+    }
+    .brand-row { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px; }
+    .brand-mark { display: flex; align-items: center; gap: 11px; min-width: 0; }
+    .brand-emblem {
+      position: relative;
+      width: 36px; height: 36px; flex-shrink: 0; border-radius: 11px;
+      background: linear-gradient(135deg, rgba(138, 233, 255, 0.16), rgba(32, 215, 97, 0.14));
+      border: 1px solid var(--fp-border-cyan);
+      display: grid; place-items: center;
+      box-shadow: 0 0 28px rgba(138, 233, 255, 0.14);
+      cursor: pointer; padding: 0; color: var(--fp-cyan);
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .brand-emblem:hover, .brand-emblem:focus-visible {
+      border-color: var(--fp-cyan);
+      background: rgba(138, 233, 255, 0.22);
+      outline: none;
+    }
+    .brand-emblem .emblem-pause,
+    .brand-emblem .emblem-play { display: none; }
+    .brand-emblem:hover .emblem-logo,
+    .brand-emblem:focus-visible .emblem-logo { display: none; }
+    .brand-emblem:hover .emblem-pause,
+    .brand-emblem:focus-visible .emblem-pause { display: block; }
+    body.fp-lite .brand-emblem .emblem-logo { display: none; }
+    body.fp-lite .brand-emblem .emblem-pause { display: block; color: var(--fp-amber); }
+    body.fp-lite .brand-emblem:hover .emblem-pause,
+    body.fp-lite .brand-emblem:focus-visible .emblem-pause { display: none; }
+    body.fp-lite .brand-emblem:hover .emblem-play,
+    body.fp-lite .brand-emblem:focus-visible .emblem-play { display: block; color: var(--fp-green); }
+    .brand-emblem::after {
+      content: attr(data-tooltip);
+      position: absolute; left: calc(100% + 10px); top: 50%;
+      transform: translateY(-50%) translateX(-4px);
+      background: rgba(10, 12, 16, 0.96);
+      color: var(--fp-text);
+      border: 1px solid var(--fp-border-cyan);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 11.5px; font-weight: 500; line-height: 1.35;
+      white-space: nowrap;
+      pointer-events: none; opacity: 0; z-index: 60;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+      transition: opacity 0.16s ease, transform 0.16s ease;
+    }
+    .brand-emblem:hover::after,
+    .brand-emblem:focus-visible::after {
+      opacity: 1;
+      transform: translateY(-50%) translateX(0);
+    }
+    body.fp-lite .sidebar,
+    body.fp-lite .topbar,
+    body.fp-lite .modal-overlay { backdrop-filter: none !important; }
+    body.fp-lite .fp-scan-beam,
+    body.fp-lite #fp-flow-canvas { display: none !important; }
+    .brand-title { font-weight: 700; font-size: 15.5px; letter-spacing: -0.02em; white-space: nowrap; }
+    .brand-sub { font-family: var(--fp-mono); font-size: 10px; color: var(--fp-cyan); letter-spacing: 0.1em; text-transform: uppercase; }
+    .app-shell.collapsed .brand-text,
+    .app-shell.collapsed .nav-label,
+    .app-shell.collapsed .nav-section,
+    .app-shell.collapsed .nav-badge,
+    .app-shell.collapsed .sidebar-foot-text { display: none; }
+
+    .icon-btn {
+      width: 32px; height: 32px; border-radius: 9px; border: 1px solid var(--fp-border);
+      background: rgba(255, 255, 255, 0.03); color: var(--fp-muted); cursor: pointer;
+      display: grid; place-items: center; transition: 0.2s ease; flex-shrink: 0;
+    }
+    .icon-btn:hover { color: #fff; border-color: var(--fp-border-strong); background: rgba(255, 255, 255, 0.07); }
+
+    .nav-group { display: flex; flex-direction: column; gap: 4px; }
+    .nav-section { font-family: var(--fp-mono); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--fp-faint); padding: 6px 10px 4px; }
+    .nav-item {
+      display: flex; align-items: center; gap: 11px; padding: 9.5px 12px; border-radius: 11px;
+      border: 1px solid transparent; background: transparent; color: var(--fp-muted);
+      cursor: pointer; text-align: left; width: 100%; font-size: 13px; font-weight: 500;
+      transition: all 0.22s var(--ease-out-expo);
+    }
+    .nav-item svg { width: 17px; height: 17px; flex-shrink: 0; stroke-width: 1.8; }
+    .nav-item:hover { color: #fff; background: rgba(255, 255, 255, 0.045); }
+    .nav-item.active {
+      color: var(--fp-cyan-pale);
+      background: linear-gradient(90deg, rgba(138, 233, 255, 0.12), rgba(32, 215, 97, 0.05));
+      border-color: rgba(138, 233, 255, 0.3);
+      box-shadow: inset 0 0 24px rgba(138, 233, 255, 0.06);
+    }
+    .nav-item.active svg { color: var(--fp-cyan); }
+    .nav-badge {
+      margin-left: auto; font-family: var(--fp-mono); font-size: 10px; padding: 2px 7px;
+      border-radius: var(--radius-pill); background: rgba(255, 255, 255, 0.08); color: var(--fp-cyan);
+    }
+
+    .sidebar-footer {
+      margin-top: auto; padding: 11px; border-radius: 12px;
+      background: rgba(20, 20, 25, 0.92); border: 1px solid var(--fp-border);
+      display: flex; align-items: center; gap: 10px;
+    }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--fp-green); flex-shrink: 0; animation: fpPulse 2.2s infinite; }
+    .status-dot.demo { background: var(--fp-amber); animation: none; }
+
+    /* Topbar & Main Workspace */
+    .main-col { display: flex; flex-direction: column; min-width: 0; height: 100vh; }
+    .topbar {
+      height: 60px; flex-shrink: 0; padding: 0 26px;
+      background: rgba(6, 6, 6, 0.84); backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--fp-border);
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .breadcrumb { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--fp-muted); }
+    .breadcrumb strong { color: #fff; font-weight: 600; }
+    .topbar-actions { display: flex; align-items: center; gap: 10px; }
+
+    .cmd-trigger {
+      display: flex; align-items: center; gap: 12px; padding: 7px 14px; border-radius: var(--radius-pill);
+      border: 1px solid var(--fp-border); background: rgba(255, 255, 255, 0.03);
+      color: var(--fp-muted); font-size: 12px; cursor: pointer; transition: 0.2s ease;
+    }
+    .cmd-trigger:hover { border-color: var(--fp-border-cyan); color: #fff; }
+    .kbd { font-family: var(--fp-mono); font-size: 10px; padding: 2px 7px; border-radius: 6px; background: rgba(255, 255, 255, 0.08); color: var(--fp-cyan); }
+
+    .mode-pill {
+      display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: var(--radius-pill);
+      font-family: var(--fp-mono); font-size: 11px; border: 1px solid var(--fp-border);
+      background: rgba(20, 20, 25, 0.92); cursor: pointer; transition: 0.2s ease;
+    }
+    .mode-pill.live { border-color: rgba(32, 215, 97, 0.45); color: var(--fp-green); }
+    .mode-pill.demo { border-color: rgba(245, 185, 66, 0.45); color: var(--fp-amber); }
+
+    .workspace { flex: 1; overflow-y: auto; padding: 28px 30px 76px; scroll-behavior: smooth; }
+    .view { display: none; max-width: 1360px; margin: 0 auto; animation: fpArrive 0.45s var(--ease-out-expo) both; }
+    .view.active { display: block; }
+
+    /* Editorial Section Header */
+    .view-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 18px; margin-bottom: 24px; }
+    .eyebrow { font-family: var(--fp-body); font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--fp-cyan); margin-bottom: 6px; }
+    .view-title { font-family: var(--fp-display); font-size: clamp(26px, 2.8vw, 34px); font-weight: 600; letter-spacing: -0.025em; line-height: 1.15; color: #fff; }
+    .view-desc { color: var(--fp-muted); font-size: 13.5px; max-width: 680px; margin-top: 7px; }
+    .caret { display: inline-block; width: 9px; height: 18px; background: var(--fp-green-electric); margin-left: 5px; vertical-align: -2px; animation: fpCaret 1s steps(1) infinite; }
+
+    /* Spotlight Bento Cards */
+    .card {
+      position: relative; overflow: hidden;
+      background: linear-gradient(180deg, rgba(20, 20, 25, 0.92), rgba(11, 11, 14, 0.96));
+      border: 1px solid var(--fp-border); border-radius: var(--radius-md); padding: 20px;
+      transition: border-color 0.25s ease, transform 0.28s var(--ease-out-expo);
+    }
+    .card::before {
+      content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.28s ease;
+      background: radial-gradient(380px circle at var(--mx, 50%) var(--my, 50%), rgba(138, 233, 255, 0.12), transparent 60%);
+    }
+    .card:hover { border-color: rgba(138, 233, 255, 0.26); }
+    .card:hover::before { opacity: 1; }
+    .card-title { font-size: 14px; font-weight: 600; color: #fff; margin-bottom: 13px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .stack { display: flex; flex-direction: column; gap: 16px; }
+    .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    .kpi-value { font-family: var(--fp-mono); font-size: 30px; font-weight: 700; color: #fff; letter-spacing: -0.03em; margin: 6px 0 2px; }
+    .kpi-label { font-size: 12px; color: var(--fp-muted); }
+    .kpi-meta { font-family: var(--fp-mono); font-size: 11px; color: var(--fp-green); margin-top: 8px; }
+
+    /* Chakra-Inspired Pill Buttons with Cyan Halo Glow */
+    .btn {
+      position: relative; isolation: isolate; overflow: visible;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 10px 20px; border-radius: var(--radius-pill); font-size: 13px; font-weight: 600;
+      border: 1px solid var(--fp-border-strong); background: #0c0c10; color: #fff;
+      cursor: pointer; white-space: nowrap; transition: background-color 0.2s, border-color 0.2s, transform 0.2s var(--ease-out-expo);
+    }
+    .btn::after {
+      content: ""; position: absolute; top: -10px; left: 50%; transform: translateX(-50%);
+      width: min(82%, 120px); height: 24px; border-radius: 50%;
+      background: var(--fp-cyan); filter: blur(18px); opacity: 0; pointer-events: none; z-index: -1;
+      transition: opacity 0.35s ease;
+    }
+    .btn:hover { background: #181920; border-color: rgba(138, 233, 255, 0.42); transform: translateY(-1px); }
+    .btn:hover::after, .btn:focus-visible::after { opacity: 0.75; }
+    .btn:disabled { opacity: 0.48; cursor: not-allowed; transform: none; }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--fp-green-electric), var(--fp-green));
+      border-color: transparent; color: #041309;
+      box-shadow: 0 6px 24px rgba(32, 215, 97, 0.22);
+    }
+    .btn-primary::after { background: var(--fp-green-electric); }
+    .btn-primary:hover { background: linear-gradient(135deg, #22f87c, var(--fp-green)); color: #031007; }
+    .btn-cyan { background: rgba(138, 233, 255, 0.11); border-color: var(--fp-border-cyan); color: var(--fp-cyan-pale); }
+    .btn-cyan:hover { background: rgba(138, 233, 255, 0.19); }
+    .btn-danger { background: var(--fp-critical-dim); border-color: rgba(255, 81, 107, 0.45); color: #ff99a8; }
+    .btn-danger::after { background: var(--fp-critical); }
+    .btn-sm { padding: 6px 13px; font-size: 12px; }
+
+    /* Inputs */
+    .input, .select, .textarea {
+      width: 100%; background: rgba(7, 7, 10, 0.92); border: 1px solid var(--fp-border-strong);
+      border-radius: 11px; padding: 10px 13px; font-size: 13px; color: var(--fp-ink);
+      outline: none; transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .input:focus, .select:focus, .textarea:focus { border-color: var(--fp-cyan); box-shadow: 0 0 0 3px rgba(138, 233, 255, 0.14); }
+    .textarea { resize: vertical; min-height: 88px; font-family: var(--fp-mono); font-size: 12px; }
+    .field-label { display: block; font-size: 11.5px; font-weight: 500; color: var(--fp-muted); margin-bottom: 6px; letter-spacing: 0.02em; }
+
+    /* Badges */
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: var(--radius-pill);
+      font-family: var(--fp-mono); font-size: 10.5px; font-weight: 500;
+      border: 1px solid var(--fp-border); background: rgba(255, 255, 255, 0.04); color: var(--fp-muted);
+    }
+    .badge-emerald { background: var(--fp-green-dim); border-color: rgba(32, 215, 97, 0.36); color: var(--fp-green); }
+    .badge-cyan { background: var(--fp-cyan-dim); border-color: var(--fp-border-cyan); color: var(--fp-cyan); }
+    .badge-critical { background: var(--fp-critical-dim); border-color: rgba(255, 81, 107, 0.38); color: var(--fp-critical); }
+
+    /* Pipeline Stepper */
+    .pipeline { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 16px; }
+    .pipe-step {
+      padding: 10px 12px; border-radius: 11px; border: 1px solid var(--fp-border);
+      background: rgba(7, 7, 11, 0.78); display: flex; align-items: center; gap: 9px;
+      font-family: var(--fp-mono); font-size: 11.5px; color: var(--fp-faint); transition: 0.25s ease;
+    }
+    .pipe-step.running { border-color: var(--fp-border-cyan); color: var(--fp-cyan); background: rgba(138, 233, 255, 0.08); }
+    .pipe-step.done { border-color: rgba(32, 215, 97, 0.42); color: var(--fp-green); background: rgba(32, 215, 97, 0.08); }
+    .pipe-num { width: 20px; height: 20px; border-radius: 50%; border: 1px solid currentColor; display: grid; place-items: center; font-size: 10px; flex-shrink: 0; }
+
+    /* Tabs */
+    .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--fp-border); overflow-x: auto; margin-bottom: 16px; }
+    .tab-btn {
+      padding: 10px 14px; background: transparent; border: none; border-bottom: 2px solid transparent;
+      color: var(--fp-muted); font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: 0.18s ease;
+    }
+    .tab-btn:hover { color: #fff; }
+    .tab-btn.active { color: var(--fp-cyan); border-bottom-color: var(--fp-cyan); }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; animation: fpArrive 0.25s var(--ease-out-expo) both; }
+
+    /* Tables & Terminal Output */
+    .table-wrap { overflow-x: auto; border: 1px solid var(--fp-border); border-radius: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th { text-align: left; padding: 10px 13px; background: rgba(255, 255, 255, 0.035); color: var(--fp-muted); font-family: var(--fp-mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; border-bottom: 1px solid var(--fp-border); }
+    td { padding: 10px 13px; border-bottom: 1px solid rgba(255, 255, 255, 0.05); vertical-align: top; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(138, 233, 255, 0.03); }
+
+    .code-box {
+      background: #08080c; border: 1px solid var(--fp-border); border-radius: 12px;
+      padding: 14px 16px; font-family: var(--fp-mono); font-size: 12px; color: #d8e7f2;
+      overflow: auto; max-height: 440px; white-space: pre-wrap; word-break: break-word; line-height: 1.55;
+    }
+
+    /* Diff Viewer */
+    .diff-grid { display: grid; gap: 10px; }
+    .diff-row { border: 1px solid var(--fp-border); border-radius: 10px; overflow: hidden; background: rgba(8, 8, 12, 0.85); }
+    .diff-key { padding: 6px 12px; background: rgba(255, 255, 255, 0.03); font-family: var(--fp-mono); font-size: 11.5px; color: var(--fp-cyan); border-bottom: 1px solid var(--fp-border); }
+    .diff-vals { display: grid; grid-template-columns: 1fr 1fr; }
+    .diff-vals.unified { grid-template-columns: 1fr; }
+    .diff-old { padding: 9px 12px; background: rgba(255, 81, 107, 0.09); color: #ff9aa9; font-family: var(--fp-mono); font-size: 12px; }
+    .diff-new { padding: 9px 12px; background: rgba(32, 215, 97, 0.1); color: #8af6b3; font-family: var(--fp-mono); font-size: 12px; }
+
+    /* Media Gallery & Architecture Strip */
+    .gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+    .gallery-card { border: 1px solid var(--fp-border); border-radius: 13px; overflow: hidden; background: #0c0d12; cursor: pointer; transition: 0.24s var(--ease-out-expo); }
+    .gallery-card:hover { border-color: var(--fp-border-cyan); transform: translateY(-3px); }
+    .gallery-thumb { width: 100%; height: 158px; object-fit: cover; object-position: top; background: #141419; display: block; }
+    .gallery-body { padding: 11px 13px; }
+
+    .arch-strip { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+    .arch-node {
+      padding: 14px; border-radius: 12px; border: 1px solid var(--fp-border);
+      background: rgba(10, 10, 14, 0.88); display: flex; flex-direction: column; gap: 6px;
+      transition: border-color 0.22s ease;
+    }
+    .arch-node:hover { border-color: var(--fp-border-cyan); }
+    .arch-node span { font-family: var(--fp-mono); font-size: 10px; color: var(--fp-cyan); text-transform: uppercase; letter-spacing: 0.08em; }
+    .arch-node strong { font-size: 13px; color: #fff; }
+    .arch-node p { font-size: 11.5px; color: var(--fp-muted); }
+
+    /* Playground Box */
+    .playground-box { position: relative; border: 1px solid var(--fp-border-cyan); border-radius: 14px; padding: 20px; background: rgba(9, 10, 15, 0.9); }
+    .field-filled-flash { border-color: var(--fp-green) !important; box-shadow: 0 0 0 3px rgba(32, 215, 97, 0.24) !important; }
+
+    /* Overlays, Modals, Command Palette & Presentation */
+    .overlay {
+      position: fixed; inset: 0; background: rgba(4, 5, 8, 0.8); backdrop-filter: blur(12px);
+      z-index: 90; display: none; place-items: center; padding: 20px;
+    }
+    .overlay.open { display: grid; }
+    .modal-box {
+      width: min(630px, 100%); max-height: 88vh; overflow-y: auto;
+      background: #0e0f14; border: 1px solid var(--fp-border-strong); border-radius: 18px; padding: 22px;
+      box-shadow: 0 30px 90px rgba(0, 0, 0, 0.72); animation: fpArrive 0.24s var(--ease-out-expo);
+    }
+    .cmd-list { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; max-height: 320px; overflow-y: auto; }
+    .cmd-item {
+      display: flex; align-items: center; justify-content: space-between; padding: 10px 13px;
+      border-radius: 10px; background: transparent; border: 1px solid transparent;
+      color: var(--fp-ink); cursor: pointer; text-align: left; font-size: 13px;
+    }
+    .cmd-item:hover, .cmd-item.selected { background: rgba(138, 233, 255, 0.11); border-color: var(--fp-border-cyan); }
+
+    .lightbox-img { max-width: 92vw; max-height: 82vh; border-radius: 13px; border: 1px solid var(--fp-border-strong); object-fit: contain; background: #09090d; }
+    .pres-overlay { position: fixed; inset: 0; background: #050508; z-index: 95; display: none; flex-direction: column; }
+    .pres-overlay.open { display: flex; }
+    .pres-bar { padding: 14px 24px; border-bottom: 1px solid var(--fp-border); display: flex; align-items: center; justify-content: space-between; }
+    .pres-stage { flex: 1; display: grid; place-items: center; padding: 24px; overflow: auto; }
+
+    /* Toasts */
+    .toast-stack { position: fixed; right: 24px; top: 72px; z-index: 120; display: flex; flex-direction: column; gap: 8px; max-width: 370px; pointer-events: none; }
+    .toast {
+      position: relative; overflow: hidden;
+      padding: 11px 15px 13px; border-radius: 12px; background: #13141c; border: 1px solid var(--fp-border-strong);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.6); font-size: 12.5px; display: flex; align-items: center; gap: 10px;
+      animation: fpArrive 0.25s var(--ease-out-expo);
+      pointer-events: auto;
+    }
+    .toast.ok { border-color: rgba(32, 215, 97, 0.5); }
+    .toast.err { border-color: rgba(255, 81, 107, 0.55); }
+    .toast-progress {
+      position: absolute; left: 0; right: 0; bottom: 0; height: 2.5px;
+      background: var(--fp-green);
+      transform-origin: left;
+      animation: fpToastProgress 4.2s linear forwards;
+    }
+    .toast.err .toast-progress { background: var(--fp-critical); }
+    @keyframes fpToastProgress {
+      from { transform: scaleX(1); }
+      to   { transform: scaleX(0); }
+    }
+    .spinner { width: 14px; height: 14px; border: 2px solid rgba(255, 255, 255, 0.22); border-top-color: currentColor; border-radius: 50%; animation: fpSpin 0.7s linear infinite; display: inline-block; }
+
+    @media (max-width: 1080px) {
+      .grid-4, .arch-strip { grid-template-columns: repeat(2, 1fr); }
+      .grid-3, .grid-2, .pipeline { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 760px) {
+      .app-shell { grid-template-columns: 68px 1fr; }
+      .brand-text, .nav-label, .nav-section, .nav-badge, .sidebar-foot-text { display: none; }
+      .workspace { padding: 16px; }
+    }
+    body.fp-paused .fp-scan-beam,
+    body.fp-paused .status-dot,
+    body.fp-paused .spinner,
+    body.fp-paused .caret {
+      animation-play-state: paused !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="fp-grid-backdrop" aria-hidden="true"></div>
+  <div class="fp-scan-beam" aria-hidden="true"></div>
+  <canvas id="fp-flow-canvas" aria-hidden="true"></canvas>
+  <div class="ambient-vignette" aria-hidden="true"></div>
+
+  <div class="app-shell" id="appShell">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="brand-row">
+        <div class="brand-mark">
+          <button type="button" class="brand-emblem" id="liteModeToggle" aria-label="Toggle Lite Mode (pause animations)" aria-pressed="false" data-tooltip="Pause all animations &amp; heavy effects (Lite Mode)">
+            <svg class="emblem-logo" width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <path d="M4 17L10.5 6.5L14.8 13.8L20 7" stroke="#8ae9ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="4" cy="17" r="2.3" fill="#20d761"/>
+              <circle cx="20" cy="7" r="2.3" fill="#8ae9ff"/>
+            </svg>
+            <svg class="emblem-pause" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <rect x="6" y="4" width="4" height="16" rx="1.2"/>
+              <rect x="14" y="4" width="4" height="16" rx="1.2"/>
+            </svg>
+            <svg class="emblem-play" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M8 5.14v14l11-7-11-7z"/>
+            </svg>
+          </button>
+          <div class="brand-text">
+            <div class="brand-title">FlowPilot</div>
+            <div class="brand-sub">Observer Engine</div>
+          </div>
+        </div>
+        <button class="icon-btn" id="toggleSidebarBtn" title="Collapse sidebar">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-section">Workspace</div>
+        <button class="nav-item active" id="nav-btn-dashboard" data-view="dashboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span class="nav-label">Mission Control</span>
+        </button>
+        <button class="nav-item" id="nav-btn-scraper" data-view="scraper">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/><path d="M11 8v6M8 11h6"/></svg>
+          <span class="nav-label">Instant Scraper</span>
+        </button>
+        <button class="nav-item" id="nav-btn-showcase" data-view="showcase">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>
+          <span class="nav-label">Feature Showcase</span>
+        </button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-section">Autonomy</div>
+        <button class="nav-item" id="nav-btn-targets" data-view="targets">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>
+          <span class="nav-label">Monitored Portals</span>
+          <span class="nav-badge" id="target-count-badge">0</span>
+        </button>
+        <button class="nav-item" id="nav-btn-events" data-view="events">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>
+          <span class="nav-label">State Diff &amp; Alerts</span>
+          <span class="nav-badge" id="event-count-badge">0</span>
+        </button>
+        <button class="nav-item" id="nav-btn-forms" data-view="forms">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+          <span class="nav-label">Form Autofill Studio</span>
+        </button>
+        <button class="nav-item" id="nav-btn-sessions" data-view="sessions">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+          <span class="nav-label">Session Vault</span>
+          <span class="nav-badge" id="session-count-badge">0</span>
+        </button>
+      </div>
+
+      <div class="sidebar-footer">
+        <span class="status-dot" id="sidebarDot"></span>
+        <div class="sidebar-foot-text">
+          <div style="font-size:12px;font-weight:600" id="sidebarStatusLabel">Connecting API…</div>
+          <div style="font-family:var(--fp-mono);font-size:10.5px;color:var(--fp-muted)">Scrapling · Playwright</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Column -->
+    <div class="main-col">
+      <header class="topbar">
+        <div class="breadcrumb">
+          <span>FlowPilot</span>
+          <span>/</span>
+          <strong id="crumbTitle">Mission Control</strong>
+        </div>
+        <div class="topbar-actions">
+          <button class="cmd-trigger" id="openCmdBtn">
+            <span>Jump or execute action…</span>
+            <span class="kbd">⌘K</span>
+          </button>
+          <button class="mode-pill live" id="modeToggleBtn" title="Switch between Live FastAPI Backend and Offline Demo Simulation">
+            <span class="status-dot" style="width:6px;height:6px;animation:none"></span>
+            <span id="modeLabel">LIVE API</span>
+          </button>
+          <a href="/docs" target="_blank" class="btn btn-sm">Swagger</a>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <!-- 1. MISSION CONTROL -->
+        <section class="view active" id="view-dashboard">
+          <div class="view-head">
+            <div>
+              <div class="eyebrow">AUTONOMOUS WEB STATE OBSERVER &amp; UNIFIED GATEWAY</div>
+              <h1 class="view-title">Observe, ground, diff, and autofill.<span class="caret"></span></h1>
+              <p class="view-desc">Headless Playwright orchestration and Scrapling adaptive extraction paired with multimodal Gemini Vision grounding, SQLite differential tracking, semantic form autofill, and unified push dispatch.</p>
+            </div>
+            <div class="row">
+              <button class="btn btn-cyan" onclick="switchView('scraper')">Launch Scraper</button>
+              <button class="btn btn-primary" onclick="switchView('targets')">+ Register Portal</button>
+            </div>
+          </div>
+
+          <div class="grid-4" style="margin-bottom:18px;">
+            <div class="card">
+              <div class="kpi-label">Monitored Portals</div>
+              <div class="kpi-value" id="kpi-targets">0</div>
+              <div class="kpi-meta">APScheduler active loops</div>
+            </div>
+            <div class="card">
+              <div class="kpi-label">Verified State Diffs</div>
+              <div class="kpi-value" id="kpi-events">0</div>
+              <div class="kpi-meta">Hash &amp; delta verified</div>
+            </div>
+            <div class="card">
+              <div class="kpi-label">Autofill Personas</div>
+              <div class="kpi-value" id="kpi-profiles">0</div>
+              <div class="kpi-meta">PDF + JSON semantic vault</div>
+            </div>
+            <div class="card">
+              <div class="kpi-label">Auth Sessions</div>
+              <div class="kpi-value" id="kpi-sessions">0</div>
+              <div class="kpi-meta">Cookies + localStorage</div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-bottom:18px;">
+            <div class="card-title">
+              <span>Autonomous Pipeline Topology</span>
+              <span class="badge badge-emerald">SCRAPLING · PLAYWRIGHT · GEMINI VLM · PYDANTIC V2</span>
+            </div>
+            <div class="arch-strip">
+              <div class="arch-node"><span>01 · Auth</span><strong>Session Vault</strong><p>Restores serialized cookies &amp; localStorage tokens.</p></div>
+              <div class="arch-node"><span>02 · Crawl</span><strong>Adaptive Runner</strong><p>Escalates from curl_cffi/Scrapling to Playwright.</p></div>
+              <div class="arch-node"><span>03 · Ground</span><strong>Vision Extractor</strong><p>Multimodal Gemini visual schema grounding.</p></div>
+              <div class="arch-node"><span>04 · State</span><strong>Diff Engine</strong><p>Hash &amp; key-level delta check against SQLite.</p></div>
+              <div class="arch-node"><span>05 · Push</span><strong>Unified Gateway</strong><p>Broadcasts ntfy, Discord, Telegram &amp; webhooks.</p></div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-title">
+                <span>Recent Verified State Events</span>
+                <button class="btn btn-sm" onclick="switchView('events')">View All</button>
+              </div>
+              <div id="dash-recent-events" class="stack" style="gap:10px;">
+                <p style="color:var(--fp-muted);font-size:12.5px;">Loading state events…</p>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-title">
+                <span>Quick Operations</span>
+                <span class="badge badge-cyan">READY</span>
+              </div>
+              <div class="stack" style="gap:10px;">
+                <button class="btn" style="justify-content:space-between;" onclick="switchView('scraper')">
+                  <span>Run Instant Scrapling Crawl &amp; Gemini Vision Grounding</span><span class="kbd">→</span>
+                </button>
+                <button class="btn" style="justify-content:space-between;" onclick="switchView('showcase')">
+                  <span>Capture 2x Retina Visual Feature Audit &amp; Presentation</span><span class="kbd">→</span>
+                </button>
+                <button class="btn" style="justify-content:space-between;" onclick="switchView('forms')">
+                  <span>Inspect Web Form &amp; Run Semantic Autofill Studio</span><span class="kbd">→</span>
+                </button>
+                <a href="/enterprise-job-application.html" target="_blank" class="btn btn-cyan" style="justify-content:space-between;">
+                  <span>Open Enterprise Job Application Autofill Sandbox</span><span class="kbd">↗</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. INSTANT SCRAPER & VLM -->
+        <section class="view" id="view-scraper">
+          <div class="view-head">
+            <div>
+              <div class="eyebrow">ADAPTIVE EXTRACTION · SCRAPLING + PLAYWRIGHT + GEMINI</div>
+              <h1 class="view-title">Instant Scraper &amp; Vision Extractor</h1>
+              <p class="view-desc">Auto-detects SPAs, escalates from high-speed HTTP to headless Chromium seamlessly, and runs multimodal Gemini Vision grounding on demand.</p>
+            </div>
+          </div>
+
+          <div class="card" style="margin-bottom:18px;">
+            <form id="scrapeForm" class="stack" style="gap:12px;">
+              <div class="row">
+                <input class="input" id="scrape-url" style="flex:1;min-width:260px;" placeholder="https://en.wikipedia.org/wiki/Web_scraping" value="https://en.wikipedia.org/wiki/Web_scraping" required />
+                <select class="select" id="scrape-mode" style="width:185px;">
+                  <option value="auto">Auto (SPA Escalate)</option>
+                  <option value="fast">Fast (curl_cffi)</option>
+                  <option value="browser">Browser (Playwright)</option>
+                </select>
+                <button class="btn btn-primary" type="submit" id="scrapeSubmitBtn">Run Extraction</button>
+              </div>
+              <div class="row" style="justify-content:space-between;">
+                <div class="row">
+                  <input class="input" id="scrape-wait-selector" style="width:240px;padding:7px 11px;font-size:12px;" placeholder="Optional wait CSS selector (e.g. main)" />
+                  <label class="row" style="font-size:12.5px;color:var(--fp-muted);cursor:pointer;">
+                    <input type="checkbox" id="scrape-screenshot" checked /> Capture viewport screenshot
+                  </label>
+                </div>
+                <div class="row" id="scrape-timer-badge"></div>
+              </div>
+            </form>
+
+            <div class="pipeline" id="scrapePipeline">
+              <div class="pipe-step" data-step="1"><span class="pipe-num">1</span>Resolve &amp; Fetch</div>
+              <div class="pipe-step" data-step="2"><span class="pipe-num">2</span>SPA Escalation</div>
+              <div class="pipe-step" data-step="3"><span class="pipe-num">3</span>Scrapling Parse</div>
+              <div class="pipe-step" data-step="4"><span class="pipe-num">4</span>Hash &amp; Output</div>
+            </div>
+          </div>
+
+          <div id="scrapeResultsWrap" style="display:none;">
+            <div class="card">
+              <div class="tabs" id="scrapeTabs">
+                <button class="tab-btn active" data-tab="overview">Overview &amp; Meta</button>
+                <button class="tab-btn" data-tab="markdown">Markdown</button>
+                <button class="tab-btn" data-tab="links">Links (<span id="count-links">0</span>)</button>
+                <button class="tab-btn" data-tab="media">Images (<span id="count-images">0</span>)</button>
+                <button class="tab-btn" data-tab="tables">Tables (<span id="count-tables">0</span>)</button>
+                <button class="tab-btn" data-tab="screenshot">Screenshot</button>
+                <button class="tab-btn" data-tab="vlm">Vision LLM</button>
+                <button class="tab-btn" data-tab="json">Raw JSON</button>
+              </div>
+
+              <div class="tab-panel active" id="tab-overview"></div>
+              <div class="tab-panel" id="tab-markdown">
+                <div class="row" style="justify-content:flex-end;margin-bottom:10px;">
+                  <button class="btn btn-sm" onclick="copyCurrentMarkdown()">Copy Markdown</button>
+                  <button class="btn btn-sm btn-cyan" onclick="downloadCurrentMarkdown()">Download .md</button>
+                </div>
+                <div class="code-box" id="scrape-md-box"></div>
+              </div>
+              <div class="tab-panel" id="tab-links">
+                <div class="row" style="justify-content:space-between;margin-bottom:12px;">
+                  <input class="input" id="linkSearch" style="max-width:340px;padding:7px 11px;" placeholder="Filter extracted links…" oninput="renderScrapeLinks()" />
+                  <button class="btn btn-sm btn-cyan" onclick="exportLinksCsv()">Export CSV</button>
+                </div>
+                <div class="table-wrap"><table><thead><tr><th>Anchor Text</th><th>Destination</th><th>Scope</th></tr></thead><tbody id="scrape-links-body"></tbody></table></div>
+              </div>
+              <div class="tab-panel" id="tab-media">
+                <div class="gallery-grid" id="scrape-media-grid"></div>
+              </div>
+              <div class="tab-panel" id="tab-tables"></div>
+              <div class="tab-panel" id="tab-screenshot">
+                <div id="scrape-shot-container" style="text-align:center;"></div>
+              </div>
+              <div class="tab-panel" id="tab-vlm">
+                <div class="grid-2">
+                  <div class="stack">
+                    <div>
+                      <label class="field-label">Multimodal Vision Prompt</label>
+                      <textarea class="textarea" id="vlm-prompt">Extract all key structured entities, statuses, pricing, and primary metadata from this webpage screenshot.</textarea>
+                    </div>
+                    <div>
+                      <label class="field-label">Schema Fields (comma-separated, optional)</label>
+                      <input class="input" id="vlm-fields" placeholder="page_title, status, price, summary, deadline" />
+                    </div>
+                    <button class="btn btn-primary" id="runVlmBtn" onclick="runVlmExtraction()">Run Gemini Vision Grounding</button>
+                  </div>
+                  <div>
+                    <label class="field-label">Grounded JSON Output</label>
+                    <div class="code-box" id="vlm-output">Run extraction to invoke /api/v1/scraper/extract-vlm…</div>
+                  </div>
+                </div>
+              </div>
+              <div class="tab-panel" id="tab-json">
+                <div class="row" style="justify-content:flex-end;margin-bottom:10px;">
+                  <button class="btn btn-sm" onclick="copyCurrentJson()">Copy JSON</button>
+                  <button class="btn btn-sm btn-cyan" onclick="downloadCurrentJson()">Download .json</button>
+                </div>
+                <div class="code-box" id="scrape-json-box"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. FEATURE SHOWCASE -->
+        <section class="view" id="view-showcase">
+          <div class="view-head">
+            <div>
+              <div class="eyebrow">2X RETINA VISUAL AUDIT · COMPONENT GALLERY</div>
+              <h1 class="view-title">Feature Showcase &amp; Visual Audit</h1>
+              <p class="view-desc">Captures high-DPI full-page and modular DOM component snapshots, computes content metrics, and launches keyboard-driven presentation mode.</p>
+            </div>
+            <button class="btn btn-cyan" id="launchPresBtn" style="display:none;" onclick="openPresentation(0)">Presentation Mode</button>
+          </div>
+
+          <div class="card" style="margin-bottom:18px;">
+            <form id="auditForm" class="row">
+              <input class="input" id="audit-url" style="flex:1;min-width:260px;" value="https://en.wikipedia.org/wiki/Artificial_intelligence" required />
+              <label class="row" style="font-size:12.5px;color:var(--fp-muted);cursor:pointer;"><input type="checkbox" id="audit-components" checked /> Capture Components</label>
+              <label class="row" style="font-size:12.5px;color:var(--fp-muted);cursor:pointer;"><input type="checkbox" id="audit-headed" /> Headed Browser</label>
+              <button class="btn btn-primary" type="submit" id="auditSubmitBtn">Run Visual Audit</button>
+            </form>
+          </div>
+
+          <div id="auditResults" style="display:none;" class="stack">
+            <div class="grid-4" id="auditStats"></div>
+            <div class="grid-2" id="auditHeroShots"></div>
+            <div class="card">
+              <div class="card-title"><span>Modular Component Snapshots</span><span class="badge badge-cyan" id="auditCompCount">0 components</span></div>
+              <div class="gallery-grid" id="auditComponentsGrid"></div>
+            </div>
+            <div class="grid-2">
+              <div class="card">
+                <div class="card-title"><span>Infobox &amp; Extracted Features</span></div>
+                <div id="auditFeaturesList" class="stack" style="gap:10px;"></div>
+              </div>
+              <div class="card">
+                <div class="card-title"><span>Audit Report Markdown</span><button class="btn btn-sm" onclick="copyAuditMd()">Copy</button></div>
+                <div class="code-box" id="auditMarkdownBox"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. MONITORED PORTALS -->
+        <section class="view" id="view-targets">
+          <div class="view-head">
+            <div>
+              <div class="eyebrow">APSCHEDULER · CONTINUOUS STATE OBSERVATION</div>
+              <h1 class="view-title">Monitored Portals Observer</h1>
+              <p class="view-desc">Register job trackers, application dashboards, or pricing pages for periodic headless polling and verified delta detection.</p>
+            </div>
+            <button class="btn btn-primary" onclick="openModal('targetModal')">+ Register Target</button>
+          </div>
+          <div class="grid-3" id="targetsGrid"></div>
+        </section>
+
+        <!-- 5. STATE DIFF & ALERTS GATEWAY -->
+        <section class="view" id="view-events">
+          <div class="view-head">
+            <div>
+              <div class="eyebrow">HASH DELTA ENGINE · UNIFIED PUSH DISPATCHER</div>
+              <h1 class="view-title">State Diff &amp; Alerts Gateway</h1>
+              <p class="view-desc">Inspect verified differential state changes across portals and test ntfy.sh, Discord, Telegram, or custom webhook channels.</p>
+            </div>
+            <div class="row">
+              <button class="btn btn-sm" id="diffModeBtn" onclick="toggleDiffMode()">View: Side-by-Side</button>
+              <button class="btn btn-sm btn-cyan" onclick="loadEvents(); loadChannels();">Refresh</button>
+            </div>
+          </div>
+
+          <div class="grid-2" style="margin-bottom:18px;">
+            <div class="card">
+              <div class="card-title"><span>Notification Channels</span><span class="badge badge-emerald">MULTI-CHANNEL</span></div>
+              <div class="grid-2" id="channelsGrid" style="gap:10px;margin-bottom:12px;"></div>
+              <form id="channelConfigForm" class="stack" style="gap:8px;border-top:1px solid var(--fp-border);padding-top:12px;">
+                <div class="grid-2">
+                  <div><label class="field-label">ntfy.sh Topic</label><input class="input" id="cfg-ntfy" placeholder="flowpilot-alerts-..." /></div>
+                  <div><label class="field-label">Discord Webhook URL</label><input class="input" id="cfg-discord" placeholder="https://discord.com/api/webhooks/..." /></div>
+                </div>
+                <div class="grid-2">
+                  <div><label class="field-label">Telegram Bot Token</label><input class="input" id="cfg-tg-token" placeholder="123456:ABC-..." /></div>
+                  <div><label class="field-label">Telegram Chat ID</label><input class="input" id="cfg-tg-chat" placeholder="987654321" /></div>
+                </div>
+                <div><label class="field-label">Generic Webhook URL</label><input class="input" id="cfg-webhook" placeholder="https://..." /></div>
+                <div class="row" style="justify-content:flex-end;">
+                  <button class="btn btn-sm btn-primary" type="submit">Save Channels</button>
+                </div>
+              </form>
+            </div>
+            <div class="card">
+              <div class="card-title"><span>Dispatch Test Alert</span></div>
+              <form id="testAlertForm" class="stack" style="gap:10px;">
+                <div class="row">
+                  <select class="select" id="alert-channel" style="width:155px;">
+                    <option value="ntfy">ntfy.sh</option>
+                    <option value="discord">Discord</option>
+                    <option value="telegram">Telegram</option>
+                    <option value="webhook">Generic Webhook</option>
+                    <option value="all">All Channels</option>
+                  </select>
+                  <input class="input" id="alert-topic" style="flex:1;" placeholder="ntfy topic (e.g. flowpilot-alerts-default)" />
+                </div>
+                <input class="input" id="alert-message" value="FlowPilot gateway ping confirmed — differential state alerts are active." />
+                <button class="btn btn-primary" type="submit">Send Test Notification</button>
+              </form>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title"><span>Verified State Change Feed</span><span class="badge badge-cyan" id="eventsFeedBadge">0 events</span></div>
+            <div id="eventsFeed" class="stack" style="gap:14px;"></div>
+          </div>
+        </section>
+
+        <!-- 6. FORM AUTOFILL STUDIO -->
+        <section class="view" id="view-forms">
+          <div class="view-head">
+            <div>
+              <div class="eyebrow">SEMANTIC MATCHING · PDF RESUME VAULT · HEADED ASSISTANT</div>
+              <h1 class="view-title">Form Autofill Studio</h1>
+              <p class="view-desc">Extract persona profiles from PDF resumes, semantically map form fields with confidence scores, and execute headless autofill or headed Chrome sessions.</p>
+            </div>
+            <a href="/enterprise-job-application.html" target="_blank" class="btn btn-cyan">Open Enterprise Demo Form ↗</a>
+          </div>
+
+          <div class="grid-2" style="margin-bottom:18px;">
+            <div class="card">
+              <div class="card-title">
+                <span>Persona Profile Vault</span>
+                <div class="row">
+                  <button class="btn btn-sm" onclick="openProfileModal(false)">+ New</button>
+                  <button class="btn btn-sm btn-cyan" onclick="openProfileModal(true)">Edit</button>
+                </div>
+              </div>
+              <div class="stack" style="gap:12px;">
+                <div>
+                  <label class="field-label">Active Persona</label>
+                  <select class="select" id="profileSelect" onchange="renderSelectedProfile()"></select>
+                </div>
+                <div class="code-box" id="profilePreviewBox" style="max-height:190px;"></div>
+                <div style="border-top:1px solid var(--fp-border);padding-top:12px;">
+                  <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px;">
+                    <label class="field-label" style="margin:0;">Multi-Document PDF Upload (Resumes, Marksheets, IDs)</label>
+                    <button class="btn btn-sm" type="button" id="clearPdfQueueBtn" onclick="clearPdfQueue()" style="display:none;">Clear</button>
+                  </div>
+                  <input type="file" id="pdfUploadInput" accept=".pdf" multiple style="display:none;" />
+                  <div id="pdfDropzone" onclick="document.getElementById('pdfUploadInput').click()" style="border:2px dashed var(--fp-border);border-radius:10px;padding:18px 14px;text-align:center;cursor:pointer;background:rgba(255,255,255,0.015);transition:all 0.15s ease;">
+                    <div style="font-size:13px;font-weight:600;color:var(--fp-cyan);margin-bottom:4px;">📄 Drag &amp; drop multiple PDFs here, or click to browse</div>
+                    <div style="font-size:11.5px;color:var(--fp-muted);">Supports batch upload (e.g. Resume.pdf + Marksheet.pdf + ID.pdf)</div>
+                  </div>
+                  <div id="pdfQueueList" class="stack" style="gap:6px;margin-top:10px;"></div>
+                  <div class="row" style="justify-content:space-between;align-items:center;margin-top:10px;">
+                    <label class="row" style="font-size:12px;color:var(--fp-muted);cursor:pointer;">
+                      <input type="checkbox" id="pdfMergeActive" checked /> Merge into Active Persona
+                    </label>
+                    <button class="btn btn-primary btn-sm" id="extractAllPdfBtn" onclick="uploadResumePdf()" style="display:none;">Extract &amp; Merge All</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-title"><span>Remote Form Inspector &amp; Runner</span></div>
+              <div class="stack" style="gap:12px;">
+                <div>
+                  <label class="field-label">Target Form URL</label>
+                  <input class="input" id="form-target-url" value="http://127.0.0.1:8080/enterprise-job-application.html" />
+                </div>
+                <div class="row">
+                  <label class="row" style="font-size:12.5px;color:var(--fp-muted);cursor:pointer;"><input type="checkbox" id="autofill-dry-run" checked /> Dry Run (Preview)</label>
+                  <label class="row" style="font-size:12.5px;color:var(--fp-muted);cursor:pointer;"><input type="checkbox" id="autofill-submit" /> Auto-Submit</label>
+                </div>
+                <div class="row">
+                  <button class="btn btn-cyan" onclick="inspectRemoteForm()">Inspect &amp; Match</button>
+                  <button class="btn btn-primary" onclick="runRemoteAutofill()">Run Headless Autofill</button>
+                  <button class="btn" onclick="launchHeadedAssistant()">Launch Headed Chrome</button>
+                </div>
+                <div id="formRunSummary" style="font-family:var(--fp-mono);font-size:12px;color:var(--fp-muted);">Ready to inspect fields or launch interactive Chrome assistant.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" id="formMatchesCard" style="display:none;margin-bottom:18px;">
+            <div class="card-title"><span>Semantic Field Matches</span><span class="badge badge-emerald" id="formMatchesBadge">0 matched</span></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Field / Label</th><th>Selector</th><th>Matched Key</th><th>Value to Fill</th><th>Confidence</th></tr></thead>
+                <tbody id="formMatchesBody"></tbody>
+              </table>
+            </div>
+            <div id="formScreenshotsRow" class="grid-2" style="margin-top:14px;"></div>
+          </div>
+        </section>
+
+        <!-- 7. SESSION VAULT -->
+        <section class="view" id="view-sessions">
+          <div class="view-head">
+            <div>
+              <div class="eyebrow">PERSISTENT AUTH · COOKIES &amp; LOCALSTORAGE</div>
+              <h1 class="view-title">Session Vault</h1>
+              <p class="view-desc">Record authenticated Playwright sessions in a headed browser window, import JSON cookie jars, and verify login validity with live screenshots.</p>
+            </div>
+            <div class="row">
+              <button class="btn btn-cyan" onclick="openModal('importSessionModal')">Import JSON</button>
+              <button class="btn btn-primary" onclick="openModal('recordSessionModal')">+ Record Headed Session</button>
+            </div>
+          </div>
+          <div class="grid-3" id="sessionsGrid"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- MODALS -->
+  <div class="overlay" id="targetModal">
+    <div class="modal-box">
+      <div class="card-title"><span>Register Monitoring Target</span><button class="icon-btn" onclick="closeModal('targetModal')">✕</button></div>
+      <form id="createTargetForm" class="stack" style="gap:12px;">
+        <input type="hidden" id="t-id" />
+        <div><label class="field-label">Target Name</label><input class="input" id="t-name" placeholder="e.g. Pod.ai Notifications or Job Board" required /></div>
+        <div>
+          <label class="field-label">Target URL (or pick in browser)</label>
+          <div class="row" style="gap:8px;">
+            <input class="input" id="t-url" placeholder="https://... (leave blank to browse & pick)" style="flex:1;" required />
+            <button class="btn btn-cyan" type="button" id="pickElementBtn" onclick="pickTargetElement()">🎯 Pick Element</button>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div>
+            <label class="field-label">Track Mode</label>
+            <select class="select" id="t-mode">
+              <option value="number">Number / Badge (Digits &amp; Prices)</option>
+              <option value="text">Text / Element Change</option>
+              <option value="ai">AI Vision (Full Page)</option>
+            </select>
+          </div>
+          <div><label class="field-label">Interval (minutes)</label><input class="input" type="number" id="t-interval" value="15" min="1" /></div>
+        </div>
+        <div class="grid-2">
+          <div><label class="field-label">CSS Selector (auto-filled by Picker)</label><input class="input" id="t-selector" placeholder="e.g. .badge-count or #notifications" /></div>
+          <div>
+            <label class="field-label">Diff Mode</label>
+            <select class="select" id="t-diff-mode">
+              <option value="added">Only New / Added Lines</option>
+              <option value="full">Full Before / After</option>
+            </select>
+          </div>
+        </div>
+        <div><label class="field-label">Saved Auth Session</label><select class="select" id="t-session"><option value="">None (Public)</option></select></div>
+        <details style="border:1px solid var(--fp-border);border-radius:8px;padding:10px;background:rgba(255,255,255,0.02);">
+          <summary style="cursor:pointer;font-size:12.5px;font-weight:600;color:var(--fp-cyan);">Advanced Rules (Strip Noise, Conditions &amp; Pre-Click)</summary>
+          <div class="stack" style="gap:10px;margin-top:10px;">
+            <div><label class="field-label">Ignore / Strip Selectors (comma-separated)</label><input class="input" id="t-subtractive" placeholder="e.g. .notif-time, button, .ads" /></div>
+            <div class="grid-2">
+              <div><label class="field-label">Alert Only If Contains (keywords)</label><input class="input" id="t-contains" placeholder="e.g. Intern, Campus Drive" /></div>
+              <div><label class="field-label">Ignore If Contains (keywords)</label><input class="input" id="t-exclude" placeholder="e.g. Closed, Expired" /></div>
+            </div>
+            <div class="grid-2">
+              <div>
+                <label class="field-label">Number Condition</label>
+                <select class="select" id="t-num-cond">
+                  <option value="any">Any Change</option>
+                  <option value="increased">Increased (New &gt; Old)</option>
+                  <option value="decreased">Decreased (New &lt; Old)</option>
+                  <option value="below">Below Threshold (&lt; X)</option>
+                  <option value="above">Above Threshold (&gt; X)</option>
+                </select>
+              </div>
+              <div><label class="field-label">Threshold Value (for Below/Above)</label><input class="input" type="number" step="any" id="t-threshold" placeholder="e.g. 500" /></div>
+            </div>
+            <div><label class="field-label">Pre-Check Click Selector (optional)</label><input class="input" id="t-pre-click" placeholder="e.g. button[aria-label='Notifications']" /></div>
+          </div>
+        </details>
+        <div id="t-picked-preview" style="display:none;font-size:12px;padding:8px 10px;border-radius:8px;background:rgba(34,197,94,0.1);border:1px solid rgba(34,197,94,0.3);color:#86efac;"></div>
+        <div class="row" style="justify-content:flex-end;">
+          <button class="btn" type="button" onclick="closeModal('targetModal')">Cancel</button>
+          <button class="btn btn-primary" type="submit">Register &amp; Schedule</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="overlay" id="renameSessionModal">
+    <div class="modal-box" style="max-width:400px;">
+      <div class="card-title"><span>Rename Session</span><button class="icon-btn" onclick="closeModal('renameSessionModal')">✕</button></div>
+      <form id="renameSessionForm" class="stack" style="gap:12px;">
+        <input type="hidden" id="rns-old" />
+        <div><label class="field-label">New Session Name</label><input class="input" id="rns-new" placeholder="e.g. pod_portal_auth" required /></div>
+        <div class="row" style="justify-content:flex-end;">
+          <button class="btn" type="button" onclick="closeModal('renameSessionModal')">Cancel</button>
+          <button class="btn btn-primary" type="submit">Save Name</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="overlay" id="profileConflictModal">
+    <div class="modal-box" style="max-width:580px;max-height:85vh;overflow-y:auto;">
+      <div class="card-title"><span>Resolve Document Field Conflicts</span><button class="icon-btn" onclick="closeModal('profileConflictModal')">✕</button></div>
+      <p style="font-size:12.5px;color:var(--fp-muted);margin-bottom:12px;">The uploaded document has different values for fields already stored on this persona. Pick the correct value to keep for each field:</p>
+      <form id="profileConflictForm" class="stack" style="gap:12px;">
+        <input type="hidden" id="pcf-profile-id" />
+        <div id="pcf-list" class="stack" style="gap:10px;"></div>
+        <div class="row" style="justify-content:flex-end;">
+          <button class="btn" type="button" onclick="closeModal('profileConflictModal')">Keep All Existing</button>
+          <button class="btn btn-primary" type="submit">Apply Selected Values</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="overlay" id="profileModal">
+    <div class="modal-box" style="max-width:680px;max-height:88vh;overflow-y:auto;">
+      <div class="card-title"><span id="profileModalTitle">Persona Profile</span><button class="icon-btn" onclick="closeModal('profileModal')">✕</button></div>
+      <form id="profileForm" class="stack" style="gap:12px;">
+        <input type="hidden" id="p-id" />
+        <div class="grid-2">
+          <div><label class="field-label">Profile Name</label><input class="input" id="p-name" placeholder="e.g. Primary Student / Job Profile" required /></div>
+          <label class="row" style="font-size:12.5px;color:var(--fp-muted);align-self:end;padding-bottom:8px;cursor:pointer;"><input type="checkbox" id="p-default" /> Set as default autofill persona</label>
+        </div>
+        <div class="grid-3">
+          <div><label class="field-label">First Name</label><input class="input p-std" data-key="first_name" placeholder="First name" /></div>
+          <div><label class="field-label">Last Name</label><input class="input p-std" data-key="last_name" placeholder="Last name" /></div>
+          <div><label class="field-label">Full Name</label><input class="input p-std" data-key="full_name" placeholder="Full name" /></div>
+        </div>
+        <div class="grid-2">
+          <div><label class="field-label">Email</label><input class="input p-std" data-key="email" type="email" placeholder="name@domain.com" /></div>
+          <div><label class="field-label">Phone</label><input class="input p-std" data-key="phone" placeholder="+91 ..." /></div>
+        </div>
+        <div class="grid-2">
+          <div><label class="field-label">City / Location</label><input class="input p-std" data-key="location" placeholder="City, State" /></div>
+          <div><label class="field-label">Address</label><input class="input p-std" data-key="address" placeholder="Street address" /></div>
+        </div>
+        <div class="grid-2">
+          <div><label class="field-label">College / Company</label><input class="input p-std" data-key="company" placeholder="University or company" /></div>
+          <div><label class="field-label">Degree / Job Title</label><input class="input p-std" data-key="job_title" placeholder="B.Tech CSE / Software Engineer" /></div>
+        </div>
+        <div class="grid-3">
+          <div><label class="field-label">LinkedIn URL</label><input class="input p-std" data-key="linkedin" placeholder="https://linkedin.com/in/..." /></div>
+          <div><label class="field-label">GitHub URL</label><input class="input p-std" data-key="github" placeholder="https://github.com/..." /></div>
+          <div><label class="field-label">Portfolio URL</label><input class="input p-std" data-key="portfolio" placeholder="https://..." /></div>
+        </div>
+        <div><label class="field-label">Skills / Summary</label><input class="input p-std" data-key="skills" placeholder="Python, FastAPI, React, SQL..." /></div>
+
+        <div style="border-top:1px solid var(--fp-border);padding-top:12px;">
+          <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <label class="field-label" style="margin:0;">Custom Fields (Driver's License, ABC ID, Passport, CGPA, etc.)</label>
+            <button class="btn btn-sm btn-cyan" type="button" onclick="addCustomProfileField()">+ Add Custom Field</button>
+          </div>
+          <div id="p-custom-fields" class="stack" style="gap:8px;"></div>
+        </div>
+
+        <div class="row" style="justify-content:space-between;padding-top:6px;">
+          <button class="btn btn-danger btn-sm" type="button" id="deleteProfileBtn" onclick="deleteCurrentProfile()" style="display:none;">Delete</button>
+          <div class="row">
+            <button class="btn" type="button" onclick="closeModal('profileModal')">Cancel</button>
+            <button class="btn btn-primary" type="submit">Save Persona</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="overlay" id="recordSessionModal">
+    <div class="modal-box">
+      <div class="card-title"><span>Record Headed Browser Session</span><button class="icon-btn" onclick="closeModal('recordSessionModal')">✕</button></div>
+      <form id="recordSessionForm" class="stack" style="gap:12px;">
+        <div><label class="field-label">Session Name (Optional)</label><input class="input" id="rs-name" placeholder="Leave blank to auto-generate (e.g. session_a1b2c3d4)" /></div>
+        <div><label class="field-label">Starting URL (Optional)</label><input class="input" id="rs-url" placeholder="Leave blank to start on Google, or paste a URL" /></div>
+        <div><label class="field-label">Timeout (seconds)</label><input class="input" type="number" id="rs-timeout" value="120" min="15" max="300" /></div>
+        <p style="font-size:12px;color:var(--fp-muted);">Launches a visible Playwright Chromium window. Browse/search via Google, log in, then click <strong>Save &amp; Stop</strong> in the browser (or close the tab).</p>
+        <div class="row" style="justify-content:flex-end;">
+          <button class="btn" type="button" onclick="closeModal('recordSessionModal')">Cancel</button>
+          <button class="btn btn-primary" type="submit" id="recordSessionBtn">Launch Browser</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="overlay" id="importSessionModal">
+    <div class="modal-box">
+      <div class="card-title"><span>Import Session JSON</span><button class="icon-btn" onclick="closeModal('importSessionModal')">✕</button></div>
+      <form id="importSessionForm" class="stack" style="gap:12px;">
+        <div><label class="field-label">Session Name</label><input class="input" id="is-name" placeholder="e.g. linkedin_auth" required /></div>
+        <div><label class="field-label">Cookies JSON Array</label><textarea class="textarea" id="is-cookies" placeholder='[{"name":"sid","value":"...","domain":".example.com","path":"/"}]'></textarea></div>
+        <div><label class="field-label">localStorage JSON Object</label><textarea class="textarea" id="is-ls" placeholder='{"token":"..."}'></textarea></div>
+        <div class="row" style="justify-content:flex-end;">
+          <button class="btn" type="button" onclick="closeModal('importSessionModal')">Cancel</button>
+          <button class="btn btn-primary" type="submit">Upload to Vault</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="overlay" id="cmdOverlay">
+    <div class="modal-box" style="padding:14px;">
+      <input class="input" id="cmdInput" placeholder="Jump to view or run action (scraper, portals, diff, autofill, sessions)…" autocomplete="off" />
+      <div class="cmd-list" id="cmdList"></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="lightboxOverlay" onclick="if(event.target===this) closeModal('lightboxOverlay')">
+    <div style="text-align:center;">
+      <img id="lightboxImg" class="lightbox-img" alt="Preview" />
+      <div id="lightboxCaption" style="margin-top:10px;font-family:var(--fp-mono);font-size:12px;color:var(--fp-cyan);"></div>
+    </div>
+  </div>
+
+  <div class="pres-overlay" id="presOverlay">
+    <div class="pres-bar">
+      <div><strong id="presTitle">Visual Audit</strong> <span id="presCounter" class="badge badge-cyan" style="margin-left:8px;">1 / 1</span></div>
+      <div class="row">
+        <button class="btn btn-sm" onclick="stepPres(-1)">← Prev</button>
+        <button class="btn btn-sm" onclick="stepPres(1)">Next →</button>
+        <button class="btn btn-sm btn-danger" onclick="closePresentation()">Esc · Close</button>
+      </div>
+    </div>
+    <div class="pres-stage">
+      <div style="text-align:center;">
+        <img id="presImg" class="lightbox-img" alt="Slide" />
+        <p id="presDesc" style="margin-top:12px;color:var(--fp-muted);max-width:740px;"></p>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toastStack"></div>
+
+  <!-- FlowPilot In-Page Floating Autofill Assistant Widget -->
+  <script src="/static/env-config.js"></script>
+  <script src="/static/flowpilot-fill.js" defer></script>
+
+  <script>
+    const STATE = {
+      demoMode: false,
+      currentView: "dashboard",
+      diffSideBySide: true,
+      scrapeResult: null,
+      auditResult: null,
+      presSlides: [],
+      presIdx: 0,
+      targets: [],
+      events: [],
+      profiles: [],
+      sessions: [],
+      channels: {}
+    };
+
+    const DEMO_DATA = {
+      targets: [
+        { id: 1, name: "Placement Portal — Batch 2027", url: "https://careers.example.edu/portal", interval_minutes: 15, is_active: true, session_name: "campus_auth", last_checked: new Date().toISOString(), last_data: { status: "Shortlisted", next_round: "Technical Interview" } },
+        { id: 2, name: "RTX 5090 Workstation Tracker", url: "https://vendor.example.com/rtx-5090", interval_minutes: 30, is_active: true, session_name: null, last_checked: new Date().toISOString(), last_data: { stock: "In Stock", price: "$2,199" } }
+      ],
+      events: [
+        { id: 101, target_id: 1, target_name: "Placement Portal — Batch 2027", target_url: "https://careers.example.edu/portal", created_at: new Date().toISOString(), changes: { status: { old: "Under Review", new: "Shortlisted — Round 2" }, interview_slot: { old: "Pending", new: "Dec 21, 10:30 IST" } } }
+      ],
+      profiles: [
+        { id: 1, name: "Standard FlowPilot Persona", is_default: true, data: { first_name: "Alex", last_name: "Mercer", full_name: "Alex Mercer", email: "alex.mercer@flowpilot.dev", phone: "+1 (555) 234-5678", company: "FlowPilot Technologies", job_title: "Senior Automation Engineer", github: "https://github.com/flowpilot-demo", linkedin: "https://linkedin.com/in/alex-mercer-automation" } }
+      ],
+      sessions: [
+        { session_name: "campus_auth", cookie_count: 14, domains: [".careers.example.edu"], has_local_storage: true, local_storage_keys_count: 4, file_size_bytes: 3820, updated_at: Date.now() / 1000 }
+      ],
+      channels: {
+        ntfy: { configured: true, topic: "flowpilot-alerts-default", url: "https://ntfy.sh/flowpilot-alerts-default" },
+        discord: { configured: false },
+        telegram: { configured: false },
+        webhook: { configured: false }
+      }
+    };
+
+    const VIEW_TITLES = {
+      dashboard: "Mission Control",
+      scraper: "Instant Scraper & VLM",
+      showcase: "Feature Showcase",
+      targets: "Monitored Portals",
+      events: "State Diff & Alerts",
+      forms: "Form Autofill Studio",
+      sessions: "Session Vault"
+    };
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+    }
+
+    function toast(msg, type = "ok") {
+      const el = document.createElement("div");
+      el.className = `toast ${type}`;
+      el.innerHTML = `<span style="color:${type === "err" ? "var(--fp-critical)" : "var(--fp-green)"}">●</span><span>${esc(msg)}</span><div class="toast-progress"></div>`;
+      document.getElementById("toastStack").appendChild(el);
+      setTimeout(() => el.remove(), 4200);
+    }
+
+    function getApiBase() {
+      const qs = new URLSearchParams(window.location.search).get("api");
+      if (qs) {
+        const clean = qs.replace(/\/+$/, "");
+        localStorage.setItem("flowpilot_api_base", clean);
+        return clean;
+      }
+      const saved = (localStorage.getItem("flowpilot_api_base") || "").trim();
+      if (saved) return saved.replace(/\/+$/, "");
+      const envUrl = (window.__FLOWPILOT_ENV__ && window.__FLOWPILOT_ENV__.API_BASE_URL) || "";
+      return String(envUrl).trim().replace(/\/+$/, "");
+    }
+
+    async function api(path, opts = {}) {
+      const url = path.startsWith("http") ? path : `${getApiBase()}${path}`;
+      const res = await fetch(url, opts);
+      if (!res.ok) {
+        let detail = `HTTP ${res.status}`;
+        try { const j = await res.json(); detail = j.detail || detail; } catch {}
+        throw new Error(detail);
+      }
+      if (res.status === 204) return null;
+      return res.json();
+    }
+
+    function setModeUI(isDemo, disconnected = false) {
+      STATE.demoMode = isDemo;
+      const pill = document.getElementById("modeToggleBtn");
+      const label = document.getElementById("modeLabel");
+      const dot = document.getElementById("sidebarDot");
+      const sLabel = document.getElementById("sidebarStatusLabel");
+      pill.className = `mode-pill ${isDemo ? "demo" : "live"}`;
+      label.textContent = disconnected ? "DISCONNECTED" : (isDemo ? "DEMO MODE" : "LIVE API");
+      dot.className = `status-dot ${isDemo ? "demo" : ""}`;
+      sLabel.textContent = disconnected ? "Backend Disconnected" : (isDemo ? "Offline Simulation" : "FastAPI Connected");
+    }
+
+    function switchView(view) {
+      STATE.currentView = view;
+      document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === `view-${view}`));
+      document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.view === view));
+      document.getElementById("crumbTitle").textContent = VIEW_TITLES[view] || view;
+      if (view === "targets") loadTargets();
+      if (view === "events") { loadEvents(); loadChannels(); }
+      if (view === "forms") loadProfiles();
+      if (view === "sessions") loadSessions();
+    }
+
+    function openModal(id) { document.getElementById(id).classList.add("open"); }
+    function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+    function openLightbox(src, caption = "") {
+      document.getElementById("lightboxImg").src = src;
+      document.getElementById("lightboxCaption").textContent = caption;
+      openModal("lightboxOverlay");
+    }
+
+    async function boot() {
+      try {
+        await api("/api/v1/scraper/health");
+        setModeUI(false);
+      } catch {
+        setModeUI(true, true);
+        toast("FastAPI server not detected — running in Demo Simulation Mode.", "ok");
+      }
+      await Promise.all([loadTargets(), loadEvents(), loadProfiles(), loadSessions(), loadChannels()]);
+      renderDashboard();
+      startLiveSync();
+    }
+
+    let _liveSyncStarted = false;
+    function startLiveSync() {
+      if (_liveSyncStarted) return;
+      _liveSyncStarted = true;
+      setInterval(async () => {
+        try {
+          const ctrl = new AbortController();
+          const tid = setTimeout(() => ctrl.abort(), 3000);
+          const resp = await fetch(`${getApiBase()}/api/v1/scraper/health`, { signal: ctrl.signal });
+          clearTimeout(tid);
+          if (!resp.ok) throw new Error("Health check failed");
+          const wasOffline = STATE.demoMode;
+          if (wasOffline) {
+            setModeUI(false);
+            toast("Backend reconnected!", "ok");
+            await Promise.all([loadTargets(), loadEvents(), loadProfiles(), loadSessions(), loadChannels()]);
+          } else if (!document.querySelector(".overlay.open")) {
+            await Promise.all([loadTargets(), loadEvents()]);
+          }
+        } catch {
+          if (!STATE.demoMode) {
+            setModeUI(true, true);
+            toast("Backend disconnected — waiting for reconnection…", "err");
+          }
+        }
+      }, 5000);
+    }
+
+    function renderDashboard() {
+      document.getElementById("kpi-targets").textContent = STATE.targets.length;
+      document.getElementById("kpi-events").textContent = STATE.events.length;
+      document.getElementById("kpi-profiles").textContent = STATE.profiles.length;
+      document.getElementById("kpi-sessions").textContent = STATE.sessions.length;
+      document.getElementById("target-count-badge").textContent = STATE.targets.length;
+      document.getElementById("event-count-badge").textContent = STATE.events.length;
+      document.getElementById("session-count-badge").textContent = STATE.sessions.length;
+
+      const box = document.getElementById("dash-recent-events");
+      if (!STATE.events.length) {
+        box.innerHTML = `<p style="color:var(--fp-muted);font-size:12.5px;">No differential state changes recorded yet. Trigger a target check to populate deltas.</p>`;
+        return;
+      }
+      box.innerHTML = STATE.events.slice(0, 4).map(ev => `
+        <div style="padding:11px;border-radius:10px;border:1px solid var(--fp-border);background:rgba(8,8,12,.78);">
+          <div class="row" style="justify-content:space-between;">
+            <strong style="font-size:13px;">${esc(ev.target_name)}</strong>
+            <span class="badge badge-emerald">${Object.keys(ev.changes || {}).length} change(s)</span>
+          </div>
+          <div style="font-family:var(--fp-mono);font-size:11px;color:var(--fp-muted);margin-top:4px;">${new Date(ev.created_at).toLocaleString()}</div>
+        </div>
+      `).join("");
+    }
+
+    // SCRAPER & VLM
+    function setPipelineStep(activeIdx) {
+      document.querySelectorAll("#scrapePipeline .pipe-step").forEach(el => {
+        const s = Number(el.dataset.step);
+        el.classList.remove("running", "done");
+        if (s < activeIdx) el.classList.add("done");
+        else if (s === activeIdx) el.classList.add("running");
+      });
+    }
+
+    document.getElementById("scrapeForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const url = document.getElementById("scrape-url").value.trim();
+      const mode = document.getElementById("scrape-mode").value;
+      const wait_selector = document.getElementById("scrape-wait-selector").value.trim() || null;
+      const take_screenshot = document.getElementById("scrape-screenshot").checked;
+      const btn = document.getElementById("scrapeSubmitBtn");
+      btn.disabled = true; btn.innerHTML = `<span class="spinner"></span> Scraping…`;
+      setPipelineStep(1);
+      const t0 = performance.now();
+      const stepTimer = setInterval(() => {
+        const elapsed = performance.now() - t0;
+        if (elapsed > 500) setPipelineStep(2);
+        if (elapsed > 1200) setPipelineStep(3);
+      }, 280);
+
+      try {
+        let data;
+        if (STATE.demoMode) {
+          await new Promise(r => setTimeout(r, 850));
+          data = {
+            success: true, url, mode, escalated_from_fast: mode === "auto", status_code: 200,
+            duration_ms: Math.round(performance.now() - t0), content_hash: "8f4e2a91c0b3d7e6", html_length: 48210,
+            metadata: { title: "Demo Scrape — " + url, description: "Simulated Scrapling extraction (start python run.py for live scraping)." },
+            headings: [{ level: "H1", text: "Autonomous Web State Extraction" }, { level: "H2", text: "Structured Output & Grounding" }],
+            links: [{ text: "FlowPilot Swagger API", href: "http://127.0.0.1:8080/docs", is_external: false }, { text: "Playwright Docs", href: "https://playwright.dev", is_external: true }],
+            images: [], tables: [{ headers: ["Stage", "Engine", "Status"], rows: [["Fetch", "Scrapling / Playwright", "Active"], ["Extract", "Gemini Vision", "Ready"]] }],
+            markdown: `# Demo Scrape Result\n\nTarget URL: ${url}\n\nLaunch **python run.py** to execute live extraction.`
+          };
+        } else {
+          data = await api("/api/v1/scraper/scrape", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ url, mode, wait_selector, take_screenshot })
+          });
+        }
+        clearInterval(stepTimer);
+        setPipelineStep(5);
+        STATE.scrapeResult = data;
+        renderScrapeResult(data);
+        toast(`Extracted ${data.links?.length || 0} links & ${data.images?.length || 0} images in ${Math.round(data.duration_ms || 0)}ms`);
+      } catch (err) {
+        clearInterval(stepTimer);
+        toast("Scrape failed: " + err.message, "err");
+      } finally {
+        btn.disabled = false; btn.textContent = "Run Extraction";
+      }
+    });
+
+    function renderScrapeResult(d) {
+      document.getElementById("scrapeResultsWrap").style.display = "block";
+      document.getElementById("count-links").textContent = (d.links || []).length;
+      document.getElementById("count-images").textContent = (d.images || []).length;
+      document.getElementById("count-tables").textContent = (d.tables || []).length;
+      document.getElementById("scrape-timer-badge").innerHTML = `
+        <span class="badge badge-emerald">${Math.round(d.duration_ms || 0)} ms</span>
+        <span class="badge badge-cyan">${esc(d.mode)}${d.escalated_from_fast ? " (SPA escalated)" : ""}</span>
+        <span class="badge">Hash: ${esc((d.content_hash || "").slice(0, 12))}</span>`;
+
+      document.getElementById("tab-overview").innerHTML = `
+        <div class="grid-2">
+          <div class="stack" style="gap:10px;">
+            <div style="font-size:17px;font-weight:700;">${esc(d.metadata?.title || d.url)}</div>
+            <p style="color:var(--fp-muted);font-size:13px;">${esc(d.metadata?.description || "No meta description detected.")}</p>
+            <div class="row">
+              <span class="badge badge-cyan">HTTP ${d.status_code || 200}</span>
+              <span class="badge">HTML: ${(d.html_length || 0).toLocaleString()} bytes</span>
+            </div>
+          </div>
+          <div>
+            <label class="field-label">Document Heading Outline (${(d.headings || []).length})</label>
+            <div class="code-box" style="max-height:210px;">${(d.headings || []).slice(0, 25).map(h => `${esc(h.level)}  ${esc(h.text)}`).join("\n") || "No headings parsed."}</div>
+          </div>
+        </div>`;
+
+      document.getElementById("scrape-md-box").textContent = d.markdown || d.text_content || "";
+      document.getElementById("scrape-json-box").textContent = JSON.stringify(d, null, 2);
+      renderScrapeLinks();
+
+      const mediaGrid = document.getElementById("scrape-media-grid");
+      mediaGrid.innerHTML = (d.images || []).slice(0, 48).map(img => {
+        const proxied = STATE.demoMode ? img.src : `/api/v1/scraper/image-proxy?url=${encodeURIComponent(img.high_res || img.src)}&referer=${encodeURIComponent(d.url)}`;
+        return `<div class="gallery-card" onclick="openLightbox('${esc(proxied)}', '${esc(img.alt || img.src)}')">
+          <img class="gallery-thumb" src="${esc(proxied)}" loading="lazy" alt="${esc(img.alt)}" onerror="this.style.opacity='.2'" />
+          <div class="gallery-body"><div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(img.alt || "Untitled Media")}</div><span class="badge" style="margin-top:6px;">${esc(img.category || "image")}</span></div>
+        </div>`;
+      }).join("") || `<p style="color:var(--fp-muted);">No images detected.</p>`;
+
+      document.getElementById("tab-tables").innerHTML = (d.tables || []).map((t, i) => `
+        <div style="margin-bottom:14px;">
+          <div class="field-label">Table #${i + 1}</div>
+          <div class="table-wrap"><table>
+            <thead><tr>${(t.headers || []).map(h => `<th>${esc(h)}</th>`).join("")}</tr></thead>
+            <tbody>${(t.rows || []).slice(0, 30).map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody>
+          </table></div>
+        </div>`).join("") || `<p style="color:var(--fp-muted);">No HTML tables detected.</p>`;
+
+      const shotEl = document.getElementById("scrape-shot-container");
+      if (d.screenshot_base64) {
+        const src = `data:image/png;base64,${d.screenshot_base64}`;
+        shotEl.innerHTML = `<img src="${src}" class="lightbox-img" style="max-width:100%;cursor:zoom-in;" onclick="openLightbox('${src}', '${esc(d.url)}')" />`;
+      } else {
+        shotEl.innerHTML = `<p style="color:var(--fp-muted);">Enable "Capture viewport screenshot" and run in Auto/Browser mode to view screenshot.</p>`;
+      }
+    }
+
+    function renderScrapeLinks() {
+      const q = (document.getElementById("linkSearch").value || "").toLowerCase();
+      const links = (STATE.scrapeResult?.links || []).filter(l => !q || (l.text || "").toLowerCase().includes(q) || (l.href || "").toLowerCase().includes(q));
+      document.getElementById("scrape-links-body").innerHTML = links.slice(0, 150).map(l => `
+        <tr>
+          <td>${esc(l.text || "(no label)")}</td>
+          <td style="font-family:var(--fp-mono);font-size:11.5px;"><a href="${esc(l.href)}" target="_blank">${esc(l.href)}</a></td>
+          <td><span class="badge ${l.is_external ? "badge-cyan" : "badge-emerald"}">${l.is_external ? "External" : "Internal"}</span></td>
+        </tr>`).join("") || `<tr><td colspan="3" style="color:var(--fp-muted);">No matching links.</td></tr>`;
+    }
+
+    async function runVlmExtraction() {
+      if (!STATE.scrapeResult?.url) return toast("Run a scrape first.", "err");
+      const btn = document.getElementById("runVlmBtn");
+      const out = document.getElementById("vlm-output");
+      const prompt = document.getElementById("vlm-prompt").value.trim();
+      const rawFields = document.getElementById("vlm-fields").value.trim();
+      const schema_fields = rawFields ? rawFields.split(",").map(s => s.trim()).filter(Boolean) : null;
+      btn.disabled = true; btn.innerHTML = `<span class="spinner"></span> Grounding…`;
+      try {
+        const res = STATE.demoMode
+          ? { url: STATE.scrapeResult.url, vlm_result: { mode: "demo", extracted: { title: STATE.scrapeResult.metadata?.title, confidence: 0.96 } } }
+          : await api("/api/v1/scraper/extract-vlm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: STATE.scrapeResult.url, prompt, schema_fields }) });
+        out.textContent = JSON.stringify(res, null, 2);
+        toast("Gemini Vision grounding complete.");
+      } catch (e) {
+        out.textContent = "Error: " + e.message;
+        toast(e.message, "err");
+      } finally {
+        btn.disabled = false; btn.textContent = "Run Gemini Vision Grounding";
+      }
+    }
+
+    function copyCurrentMarkdown() { navigator.clipboard.writeText(STATE.scrapeResult?.markdown || ""); toast("Markdown copied."); }
+    function copyCurrentJson() { navigator.clipboard.writeText(JSON.stringify(STATE.scrapeResult || {}, null, 2)); toast("JSON copied."); }
+    function downloadBlob(content, filename, mime) {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([content], { type: mime }));
+      a.download = filename; a.click();
+    }
+    function downloadCurrentMarkdown() { downloadBlob(STATE.scrapeResult?.markdown || "", "flowpilot-scrape.md", "text/markdown"); }
+    function downloadCurrentJson() { downloadBlob(JSON.stringify(STATE.scrapeResult || {}, null, 2), "flowpilot-scrape.json", "application/json"); }
+    function exportLinksCsv() {
+      const rows = [["Text", "URL", "External"], ...(STATE.scrapeResult?.links || []).map(l => [l.text, l.href, l.is_external])];
+      downloadBlob(rows.map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n"), "flowpilot-links.csv", "text/csv");
+    }
+
+    // FEATURE SHOWCASE
+    document.getElementById("auditForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const url = document.getElementById("audit-url").value.trim();
+      const headed = document.getElementById("audit-headed").checked;
+      const capture_components = document.getElementById("audit-components").checked;
+      const btn = document.getElementById("auditSubmitBtn");
+      btn.disabled = true; btn.innerHTML = `<span class="spinner"></span> Auditing…`;
+      try {
+        if (STATE.demoMode) throw new Error("Switch to Live API (python run.py) to capture 2x Retina Playwright screenshots.");
+        const data = await api("/api/v1/scraper/feature-audit", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url, headed, capture_components })
+        });
+        STATE.auditResult = data;
+        renderAuditResult(data);
+        toast("Visual feature audit completed.");
+      } catch (err) { toast(err.message, "err"); }
+      finally { btn.disabled = false; btn.textContent = "Run Visual Audit"; }
+    });
+
+    function renderAuditResult(d) {
+      document.getElementById("auditResults").style.display = "flex";
+      document.getElementById("launchPresBtn").style.display = "inline-flex";
+      const s = d.stats || {};
+      document.getElementById("auditStats").innerHTML = [
+        ["Words", (s.word_count || 0).toLocaleString(), `~${s.estimated_read_time_min || 1} min read`],
+        ["Sections", s.headings_count || 0, "Hierarchical TOC"],
+        ["Citations", s.citations_count || 0, `${s.external_links_count || 0} external links`],
+        ["Media", s.images_count || 0, d.browser_mode || "2x Retina"]
+      ].map(([k, v, m]) => `<div class="card"><div class="kpi-label">${k}</div><div class="kpi-value">${v}</div><div class="kpi-meta">${esc(m)}</div></div>`).join("");
+
+      STATE.presSlides = [
+        { title: `${d.title} — Viewport`, src: d.viewport_screenshot, desc: d.subtitle || d.url },
+        { title: `${d.title} — Full Page`, src: d.full_page_screenshot, desc: `Captured ${d.timestamp}` },
+        ...(d.components || []).map(c => ({ title: c.name, src: c.screenshot_url, desc: c.description }))
+      ];
+
+      document.getElementById("auditHeroShots").innerHTML = [STATE.presSlides[0], STATE.presSlides[1]].map((sl, i) => `
+        <div class="gallery-card" onclick="openPresentation(${i})">
+          <img class="gallery-thumb" style="height:220px;" src="${esc(sl.src)}" alt="${esc(sl.title)}" />
+          <div class="gallery-body"><strong>${esc(sl.title)}</strong><div style="font-size:12px;color:var(--fp-muted);margin-top:3px;">${esc(sl.desc)}</div></div>
+        </div>`).join("");
+
+      document.getElementById("auditCompCount").textContent = `${(d.components || []).length} components`;
+      document.getElementById("auditComponentsGrid").innerHTML = (d.components || []).map((c, idx) => `
+        <div class="gallery-card" onclick="openPresentation(${idx + 2})">
+          <img class="gallery-thumb" src="${esc(c.screenshot_url)}" alt="${esc(c.name)}" />
+          <div class="gallery-body"><div style="font-weight:600;font-size:13px;">${esc(c.name)}</div><div style="font-size:11.5px;color:var(--fp-muted);margin-top:4px;">${esc(c.description)}</div></div>
+        </div>`).join("");
+
+      document.getElementById("auditFeaturesList").innerHTML = (d.features || []).map(f => `
+        <div style="padding:11px;border-radius:10px;border:1px solid var(--fp-border);background:rgba(8,8,12,.75);">
+          <div class="row" style="justify-content:space-between;"><strong>${esc(f.title)}</strong><span class="badge badge-cyan">${esc(f.category)}</span></div>
+          <p style="font-size:12.5px;color:var(--fp-muted);margin-top:5px;">${esc(f.content)}</p>
+        </div>`).join("");
+      document.getElementById("auditMarkdownBox").textContent = d.summary_markdown || "";
+    }
+
+    function copyAuditMd() { navigator.clipboard.writeText(STATE.auditResult?.summary_markdown || ""); toast("Audit markdown copied."); }
+    function openPresentation(idx) {
+      if (!STATE.presSlides.length) return;
+      STATE.presIdx = Math.max(0, Math.min(idx, STATE.presSlides.length - 1));
+      renderPresSlide();
+      document.getElementById("presOverlay").classList.add("open");
+    }
+    function closePresentation() { document.getElementById("presOverlay").classList.remove("open"); }
+    function stepPres(delta) {
+      STATE.presIdx = (STATE.presIdx + delta + STATE.presSlides.length) % STATE.presSlides.length;
+      renderPresSlide();
+    }
+    function renderPresSlide() {
+      const s = STATE.presSlides[STATE.presIdx];
+      document.getElementById("presTitle").textContent = s.title;
+      document.getElementById("presCounter").textContent = `${STATE.presIdx + 1} / ${STATE.presSlides.length}`;
+      document.getElementById("presImg").src = s.src;
+      document.getElementById("presDesc").textContent = s.desc || "";
+    }
+
+    // TARGETS
+    async function loadTargets() {
+      try { STATE.targets = STATE.demoMode ? DEMO_DATA.targets : await api("/api/v1/targets/"); }
+      catch { STATE.targets = DEMO_DATA.targets; }
+      renderTargets(); renderDashboard();
+    }
+
+    function renderTargets() {
+      const grid = document.getElementById("targetsGrid");
+      if (!STATE.targets.length) {
+        grid.innerHTML = `<div class="card" style="grid-column:1/-1;text-align:center;padding:36px;"><p style="color:var(--fp-muted);">No portals registered yet. Click <strong>+ Register Target</strong> to begin autonomous monitoring.</p></div>`;
+        return;
+      }
+      grid.innerHTML = STATE.targets.map(t => `
+        <div class="card stack" style="gap:10px;">
+          <div class="row" style="justify-content:space-between;">
+            <strong style="font-size:14.5px;">${esc(t.name)}</strong>
+            <span class="badge ${t.is_active ? "badge-emerald" : ""}">${t.is_active ? "ACTIVE" : "PAUSED"}</span>
+          </div>
+          <a href="${esc(t.url)}" target="_blank" style="font-family:var(--fp-mono);font-size:11.5px;word-break:break-all;">${esc(t.url)}</a>
+          <div class="row">
+            <span class="badge badge-cyan">Every ${t.interval_minutes}m</span>
+            ${t.session_name ? `<span class="badge">Session: ${esc(t.session_name)}</span>` : ""}
+          </div>
+          <div style="font-family:var(--fp-mono);font-size:11px;color:var(--fp-muted);">Last check: ${t.last_checked ? new Date(t.last_checked).toLocaleString() : "Never"}</div>
+          <div class="row" style="margin-top:auto;padding-top:6px;">
+            <button class="btn btn-sm btn-primary" onclick="runTargetNow(${t.id})">Check Now</button>
+            <button class="btn btn-sm btn-cyan" onclick="editTarget(${t.id})">Edit</button>
+            <button class="btn btn-sm btn-danger" onclick="deleteTarget(${t.id})">Delete</button>
+          </div>
+        </div>`).join("");
+    }
+
+    async function pickTargetElement() {
+      if (STATE.demoMode) return toast("Run python run.py to use the headed element picker.", "err");
+      const btn = document.getElementById("pickElementBtn");
+      const preview = document.getElementById("t-picked-preview");
+      btn.disabled = true;
+      btn.innerHTML = `<span class="spinner"></span> Picking…`;
+      try {
+        const res = await api("/api/v1/targets/pick-element", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            url: document.getElementById("t-url").value.trim() || null,
+            session_name: document.getElementById("t-session").value || null
+          })
+        });
+        if (!res.success) {
+          return toast(res.message || "No element selected.", "err");
+        }
+        document.getElementById("t-url").value = res.url || document.getElementById("t-url").value;
+        document.getElementById("t-selector").value = res.selector || "";
+        const ignored = res.subtractive_selectors || [];
+        document.getElementById("t-subtractive").value = ignored.join(", ");
+        document.getElementById("t-pre-click").value = res.pre_click_selector || "";
+
+        const isShortNumeric = res.digits && (res.text || "").trim().length <= 25;
+        if (isShortNumeric) {
+          document.getElementById("t-mode").value = "number";
+        } else {
+          document.getElementById("t-mode").value = "text";
+        }
+        const summary = [
+          `Target (${isShortNumeric ? "Number" : "Text"}): "${isShortNumeric ? res.digits : res.text}" (${res.selector || "full page"})`
+        ];
+        if (ignored.length) summary.push(`Ignored (${ignored.length}): ${ignored.join(", ")}`);
+        if (res.pre_click_selector) summary.push(`Pre-Click: ${res.pre_click_selector}`);
+        preview.style.display = "block";
+        preview.textContent = summary.join(" | ");
+        toast("Selection captured! Ready to register.");
+      } catch (err) {
+        toast(err.message, "err");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🎯 Pick Element";
+      }
+    }
+
+    function editTarget(id) {
+      const t = STATE.targets.find(x => x.id === id);
+      if (!t) return;
+      const schema = t.extraction_schema || {};
+      document.getElementById("t-id").value = t.id;
+      document.getElementById("t-name").value = t.name || "";
+      document.getElementById("t-url").value = t.url || "";
+      document.getElementById("t-interval").value = t.interval_minutes || 15;
+      document.getElementById("t-session").value = t.session_name || "";
+      document.getElementById("t-mode").value = schema.mode || "number";
+      document.getElementById("t-diff-mode").value = schema.diff_mode || "added";
+      document.getElementById("t-selector").value = schema.selector || "";
+      document.getElementById("t-subtractive").value = (schema.subtractive_selectors || []).join(", ");
+      const cond = schema.conditions || {};
+      document.getElementById("t-contains").value = cond.contains_text || "";
+      document.getElementById("t-exclude").value = cond.exclude_text || "";
+      document.getElementById("t-num-cond").value = cond.number_condition || "any";
+      document.getElementById("t-threshold").value = cond.threshold ?? "";
+      document.getElementById("t-pre-click").value = schema.pre_click_selector || "";
+      document.getElementById("t-picked-preview").style.display = "none";
+      openModal("targetModal");
+    }
+
+    document.getElementById("createTargetForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const editId = document.getElementById("t-id").value;
+      const mode = document.getElementById("t-mode").value;
+      const diff_mode = document.getElementById("t-diff-mode").value;
+      const selector = document.getElementById("t-selector").value.trim();
+      const subtractive = document.getElementById("t-subtractive").value.split(",").map(s => s.trim()).filter(Boolean);
+      const contains_text = document.getElementById("t-contains").value.trim();
+      const exclude_text = document.getElementById("t-exclude").value.trim();
+      const number_condition = document.getElementById("t-num-cond").value;
+      const thresholdRaw = document.getElementById("t-threshold").value.trim();
+      const pre_click_selector = document.getElementById("t-pre-click").value.trim();
+
+      const extraction_schema = { mode, diff_mode };
+      if (selector) extraction_schema.selector = selector;
+      if (subtractive.length) extraction_schema.subtractive_selectors = subtractive;
+      if (pre_click_selector) extraction_schema.pre_click_selector = pre_click_selector;
+      const conditions = {};
+      if (contains_text) conditions.contains_text = contains_text;
+      if (exclude_text) conditions.exclude_text = exclude_text;
+      if (number_condition && number_condition !== "any") conditions.number_condition = number_condition;
+      if (thresholdRaw !== "") conditions.threshold = Number(thresholdRaw);
+      if (Object.keys(conditions).length) extraction_schema.conditions = conditions;
+
+      const payload = {
+        name: document.getElementById("t-name").value.trim(),
+        url: document.getElementById("t-url").value.trim(),
+        interval_minutes: Number(document.getElementById("t-interval").value) || 15,
+        session_name: document.getElementById("t-session").value || null,
+        extraction_schema
+      };
+      try {
+        if (STATE.demoMode) {
+          DEMO_DATA.targets.unshift({ id: Date.now(), ...payload, is_active: true, last_checked: null });
+        } else if (editId) {
+          await api(`/api/v1/targets/${editId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+        } else {
+          await api("/api/v1/targets/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+        }
+        closeModal("targetModal"); e.target.reset();
+        document.getElementById("t-id").value = "";
+        document.getElementById("t-picked-preview").style.display = "none";
+        await loadTargets(); toast(editId ? `Updated portal '${payload.name}'.` : `Registered portal '${payload.name}'.`);
+      } catch (err) { toast(err.message, "err"); }
+    });
+
+    document.getElementById("channelConfigForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      if (STATE.demoMode) return toast("Run python run.py to save notification channels.", "err");
+      const payload = {
+        ntfy_topic: document.getElementById("cfg-ntfy").value.trim(),
+        discord_webhook_url: document.getElementById("cfg-discord").value.trim(),
+        telegram_bot_token: document.getElementById("cfg-tg-token").value.trim(),
+        telegram_chat_id: document.getElementById("cfg-tg-chat").value.trim(),
+        generic_webhook_url: document.getElementById("cfg-webhook").value.trim()
+      };
+      try {
+        await api("/api/v1/events/channels", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+        await loadChannels();
+        toast("Notification channels saved!");
+      } catch (err) { toast(err.message, "err"); }
+    });
+
+    async function runTargetNow(id) {
+      toast("Running immediate crawl & state diff…");
+      try {
+        if (STATE.demoMode) return toast("Demo check complete — state verified.");
+        const res = await api(`/api/v1/targets/${id}/run`, { method: "POST" });
+        toast(res.changes_detected ? `State change detected for ${res.target_name}! Alert dispatched.` : "Check complete — state unchanged.");
+        await Promise.all([loadTargets(), loadEvents()]);
+      } catch (err) { toast(err.message, "err"); }
+    }
+
+    async function deleteTarget(id) {
+      try {
+        if (STATE.demoMode) DEMO_DATA.targets = DEMO_DATA.targets.filter(t => t.id !== id);
+        else await api(`/api/v1/targets/${id}`, { method: "DELETE" });
+        await loadTargets(); toast("Target removed.");
+      } catch (err) { toast(err.message, "err"); }
+    }
+
+    // EVENTS & CHANNELS
+    async function loadChannels() {
+      try { STATE.channels = STATE.demoMode ? DEMO_DATA.channels : await api("/api/v1/events/channels"); }
+      catch { STATE.channels = DEMO_DATA.channels; }
+      const grid = document.getElementById("channelsGrid");
+      grid.innerHTML = Object.entries(STATE.channels).map(([k, v]) => `
+        <div style="padding:11px;border-radius:10px;border:1px solid var(--fp-border);background:rgba(8,8,12,.75);">
+          <div class="row" style="justify-content:space-between;">
+            <strong style="text-transform:uppercase;font-family:var(--fp-mono);font-size:12px;">${esc(k)}</strong>
+            <span class="badge ${v.configured ? "badge-emerald" : ""}">${v.configured ? "READY" : "UNSET"}</span>
+          </div>
+          <div style="font-family:var(--fp-mono);font-size:11px;color:var(--fp-muted);margin-top:5px;word-break:break-all;">${esc(v.topic || v.chat_id || v.endpoint_preview || v.url || "Configure in backend/.env")}</div>
+        </div>`).join("");
+      if (STATE.channels.ntfy?.topic) document.getElementById("alert-topic").value = STATE.channels.ntfy.topic;
+    }
+
+    async function loadEvents() {
+      try { STATE.events = STATE.demoMode ? DEMO_DATA.events : await api("/api/v1/events/"); }
+      catch { STATE.events = DEMO_DATA.events; }
+      renderEvents(); renderDashboard();
+    }
+
+    function toggleDiffMode() {
+      STATE.diffSideBySide = !STATE.diffSideBySide;
+      document.getElementById("diffModeBtn").textContent = `View: ${STATE.diffSideBySide ? "Side-by-Side" : "Unified"}`;
+      renderEvents();
+    }
+
+    function renderEvents() {
+      document.getElementById("eventsFeedBadge").textContent = `${STATE.events.length} events`;
+      const feed = document.getElementById("eventsFeed");
+      if (!STATE.events.length) {
+        feed.innerHTML = `<p style="color:var(--fp-muted);font-size:13px;">No state changes detected yet.</p>`;
+        return;
+      }
+      feed.innerHTML = STATE.events.map(ev => `
+        <div style="padding:14px;border-radius:12px;border:1px solid var(--fp-border);background:rgba(8,8,12,.6);">
+          <div class="row" style="justify-content:space-between;margin-bottom:10px;">
+            <div><strong>${esc(ev.target_name)}</strong> <a href="${esc(ev.target_url)}" target="_blank" style="font-family:var(--fp-mono);font-size:11px;margin-left:8px;">${esc(ev.target_url)}</a></div>
+            <span class="badge badge-cyan">${new Date(ev.created_at).toLocaleString()}</span>
+          </div>
+          <div class="diff-grid">
+            ${Object.entries(ev.changes || {}).map(([field, delta]) => `
+              <div class="diff-row">
+                <div class="diff-key">${esc(field)}</div>
+                <div class="diff-vals ${STATE.diffSideBySide ? "" : "unified"}">
+                  <div class="diff-old">- ${esc(typeof delta?.old === "object" ? JSON.stringify(delta.old) : delta?.old ?? "None")}</div>
+                  <div class="diff-new">+ ${esc(typeof delta?.new === "object" ? JSON.stringify(delta.new) : delta?.new ?? "None")}</div>
+                </div>
+              </div>`).join("")}
+          </div>
+        </div>`).join("");
+    }
+
+    document.getElementById("testAlertForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const payload = {
+        channel: document.getElementById("alert-channel").value,
+        topic: document.getElementById("alert-topic").value.trim() || null,
+        title: "FlowPilot Gateway Ping",
+        message: document.getElementById("alert-message").value.trim()
+      };
+      try {
+        if (STATE.demoMode) return toast(`Demo ping simulated for '${payload.channel}'.`);
+        const res = await api("/api/v1/events/test-notification", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+        toast(res.success ? `Alert delivered via ${payload.channel}.` : `Delivery incomplete — check credentials in backend/.env.`, res.success ? "ok" : "err");
+      } catch (err) { toast(err.message, "err"); }
+    });
+
+    // FORM AUTOFILL STUDIO & PROFILES
+    async function loadProfiles() {
+      try { STATE.profiles = STATE.demoMode ? DEMO_DATA.profiles : await api("/api/v1/profiles/"); }
+      catch { STATE.profiles = DEMO_DATA.profiles; }
+      const sel = document.getElementById("profileSelect");
+      sel.innerHTML = STATE.profiles.map(p => `<option value="${p.id}">${esc(p.name)}${p.is_default ? " ★" : ""}</option>`).join("");
+      renderSelectedProfile(); renderDashboard();
+    }
+
+    function getActiveProfile() {
+      const id = Number(document.getElementById("profileSelect").value);
+      return STATE.profiles.find(p => p.id === id) || STATE.profiles[0] || null;
+    }
+
+    function renderSelectedProfile() {
+      const p = getActiveProfile();
+      document.getElementById("profilePreviewBox").textContent = p ? JSON.stringify(p.data, null, 2) : "No profiles available.";
+    }
+
+    const STANDARD_PROFILE_KEYS = new Set([
+      "first_name", "last_name", "full_name", "email", "phone",
+      "location", "address", "company", "job_title", "linkedin", "github", "portfolio", "skills"
+    ]);
+
+    function addCustomProfileField(key = "", val = "") {
+      const container = document.getElementById("p-custom-fields");
+      const row = document.createElement("div");
+      row.className = "row p-custom-row";
+      row.style.gap = "8px";
+      row.innerHTML = `
+        <input class="input p-ckey" placeholder="Field Name (e.g. ABC ID, Driver's License)" style="flex:1;" value="${esc(key)}" />
+        <input class="input p-cval" placeholder="Value" style="flex:1.2;" value="${esc(val == null ? "" : String(val))}" />
+        <button class="icon-btn" type="button" title="Remove field" onclick="this.parentElement.remove()">✕</button>
+      `;
+      container.appendChild(row);
+    }
+
+    function openProfileModal(isEdit) {
+      const p = isEdit ? getActiveProfile() : null;
+      const pData = (p && p.data) ? p.data : {};
+      document.getElementById("profileModalTitle").textContent = p ? "Edit Persona Profile" : "New Persona Profile";
+      document.getElementById("p-id").value = p ? p.id : "";
+      document.getElementById("p-name").value = p ? p.name : "";
+      document.getElementById("p-default").checked = p ? !!p.is_default : false;
+
+      document.querySelectorAll(".p-std").forEach(el => {
+        const k = el.dataset.key;
+        const v = pData[k];
+        el.value = Array.isArray(v) ? v.join(", ") : (v ?? "");
+      });
+
+      const customBox = document.getElementById("p-custom-fields");
+      customBox.innerHTML = "";
+      Object.entries(pData).forEach(([k, v]) => {
+        if (!STANDARD_PROFILE_KEYS.has(k) && v !== null && typeof v !== "object") {
+          addCustomProfileField(k, v);
+        }
+      });
+
+      document.getElementById("deleteProfileBtn").style.display = p ? "inline-flex" : "none";
+      openModal("profileModal");
+    }
+
+    document.getElementById("profileForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const id = document.getElementById("p-id").value;
+      const existing = id ? STATE.profiles.find(x => x.id == id) : null;
+      const data = Object.assign({}, existing && existing.data ? existing.data : {});
+
+      document.querySelectorAll(".p-std").forEach(el => {
+        const k = el.dataset.key;
+        const val = el.value.trim();
+        if (val) data[k] = val;
+        else delete data[k];
+      });
+
+      // Remove old primitive custom keys, then re-add from custom rows
+      Object.keys(data).forEach(k => {
+        if (!STANDARD_PROFILE_KEYS.has(k) && typeof data[k] !== "object") delete data[k];
+      });
+      document.querySelectorAll("#p-custom-fields .p-custom-row").forEach(row => {
+        const k = row.querySelector(".p-ckey").value.trim();
+        const v = row.querySelector(".p-cval").value.trim();
+        if (k && v) data[k] = v;
+      });
+
+      const payload = { name: document.getElementById("p-name").value.trim(), is_default: document.getElementById("p-default").checked, data };
+      try {
+        if (STATE.demoMode) {
+          if (id) { const idx = DEMO_DATA.profiles.findIndex(x => x.id == id); DEMO_DATA.profiles[idx] = { ...DEMO_DATA.profiles[idx], ...payload }; }
+          else DEMO_DATA.profiles.push({ id: Date.now(), ...payload });
+        } else if (id) {
+          await api(`/api/v1/profiles/${id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+        } else {
+          await api("/api/v1/profiles/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+        }
+        closeModal("profileModal"); await loadProfiles(); toast("Persona saved.");
+      } catch (err) { toast(err.message, "err"); }
+    });
+
+    async function deleteCurrentProfile() {
+      const id = document.getElementById("p-id").value;
+      if (!id) return;
+      try {
+        if (STATE.demoMode) DEMO_DATA.profiles = DEMO_DATA.profiles.filter(p => p.id != id);
+        else await api(`/api/v1/profiles/${id}`, { method: "DELETE" });
+        closeModal("profileModal"); await loadProfiles(); toast("Persona deleted.");
+      } catch (err) { toast(err.message, "err"); }
+    }
+
+    const PDF_QUEUE = [];
+
+    function initPdfDropzone() {
+      const dz = document.getElementById("pdfDropzone");
+      const inp = document.getElementById("pdfUploadInput");
+      if (!dz || !inp) return;
+
+      const addFiles = (fileList) => {
+        let added = 0;
+        Array.from(fileList || []).forEach(f => {
+          if (!f.name.toLowerCase().endsWith(".pdf")) {
+            toast(`Skipped '${f.name}' (not a .pdf).`, "err");
+            return;
+          }
+          if (!PDF_QUEUE.some(item => item.file.name === f.name && item.file.size === f.size && item.status === "queued")) {
+            PDF_QUEUE.push({ id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, file: f, status: "queued", detail: `${(f.size / 1024).toFixed(1)} KB` });
+            added++;
+          }
+        });
+        if (added) renderPdfQueue();
+      };
+
+      inp.addEventListener("change", () => { addFiles(inp.files); inp.value = ""; });
+      dz.addEventListener("dragover", e => { e.preventDefault(); dz.style.borderColor = "var(--fp-cyan)"; dz.style.background = "rgba(56,189,248,0.08)"; });
+      dz.addEventListener("dragleave", () => { dz.style.borderColor = "var(--fp-border)"; dz.style.background = "rgba(255,255,255,0.015)"; });
+      dz.addEventListener("drop", e => {
+        e.preventDefault();
+        dz.style.borderColor = "var(--fp-border)";
+        dz.style.background = "rgba(255,255,255,0.015)";
+        addFiles(e.dataTransfer.files);
+      });
+    }
+
+    function removePdfQueueItem(id) {
+      const idx = PDF_QUEUE.findIndex(x => x.id === id);
+      if (idx !== -1) PDF_QUEUE.splice(idx, 1);
+      renderPdfQueue();
+    }
+
+    function clearPdfQueue() {
+      PDF_QUEUE.length = 0;
+      renderPdfQueue();
+    }
+
+    function renderPdfQueue() {
+      const list = document.getElementById("pdfQueueList");
+      const runBtn = document.getElementById("extractAllPdfBtn");
+      const clrBtn = document.getElementById("clearPdfQueueBtn");
+      if (!list) return;
+
+      const queuedCount = PDF_QUEUE.filter(x => x.status === "queued").length;
+      runBtn.style.display = queuedCount > 0 ? "inline-flex" : "none";
+      runBtn.textContent = queuedCount > 1 ? `Extract & Merge (${queuedCount} PDFs)` : "Extract & Merge PDF";
+      clrBtn.style.display = PDF_QUEUE.length > 0 ? "inline-flex" : "none";
+
+      list.innerHTML = PDF_QUEUE.map(item => {
+        const badgeCls = item.status === "done" ? "badge-emerald" : item.status === "conflict" ? "badge-cyan" : item.status === "error" ? "badge-danger" : "";
+        const label = item.status === "queued" ? "QUEUED" : item.status === "processing" ? "PARSING…" : item.status === "conflict" ? "CONFLICTS" : item.status === "error" ? "FAILED" : "MERGED";
+        return `
+          <div class="row" style="justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid var(--fp-border);border-radius:8px;background:rgba(255,255,255,0.02);">
+            <div style="min-width:0;flex:1;">
+              <div style="font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">📄 ${esc(item.file.name)}</div>
+              <div style="font-family:var(--fp-mono);font-size:11px;color:var(--fp-muted);">${esc(item.detail)}</div>
+            </div>
+            <div class="row" style="gap:6px;flex-shrink:0;">
+              <span class="badge ${badgeCls}">${label}</span>
+              ${item.status === "queued" ? `<button class="icon-btn" type="button" onclick="removePdfQueueItem('${item.id}')" style="width:22px;height:22px;font-size:11px;">✕</button>` : ""}
+            </div>
+          </div>`;
+      }).join("");
+    }
+
+    initPdfDropzone();
+
+    async function uploadResumePdf() {
+      const pending = PDF_QUEUE.filter(x => x.status === "queued");
+      if (!pending.length) return toast("Drop or select at least one .pdf file first.", "err");
+      if (STATE.demoMode) return toast("Run python run.py for live PDF extraction.", "err");
+
+      const btn = document.getElementById("extractAllPdfBtn");
+      btn.disabled = true;
+      btn.innerHTML = `<span class="spinner"></span> Processing…`;
+
+      const mergeIntoActive = document.getElementById("pdfMergeActive")?.checked;
+      let targetProfileId = (mergeIntoActive && getActiveProfile()?.id) ? getActiveProfile().id : null;
+      const allConflicts = [];
+
+      for (const item of pending) {
+        item.status = "processing";
+        item.detail = "Extracting fields…";
+        renderPdfQueue();
+
+        const fd = new FormData();
+        fd.append("file", item.file);
+        if (targetProfileId) {
+          fd.append("target_profile_id", String(targetProfileId));
+        } else {
+          fd.append("is_default", "true");
+        }
+
+        try {
+          const res = await api("/api/v1/profiles/upload-pdf", { method: "POST", body: fd });
+          targetProfileId = res.profile?.id || targetProfileId;
+          const addedCount = (res.added_fields || []).length;
+          const cCount = (res.conflicts || []).length;
+          if (cCount > 0) {
+            item.status = "conflict";
+            item.detail = `+${addedCount} added, ${cCount} conflict(s)`;
+            res.conflicts.forEach(c => allConflicts.push({ ...c, source_file: item.file.name }));
+          } else {
+            item.status = "done";
+            item.detail = addedCount ? `Added ${addedCount} field(s)` : "Extracted & synced";
+          }
+        } catch (err) {
+          item.status = "error";
+          item.detail = err.message || "Failed";
+        }
+        renderPdfQueue();
+      }
+
+      btn.disabled = false;
+      await loadProfiles();
+      if (targetProfileId) {
+        document.getElementById("profileSelect").value = String(targetProfileId);
+        renderSelectedProfile();
+      }
+
+      if (allConflicts.length > 0) {
+        openConflictModal(targetProfileId, allConflicts);
+        toast(`Processed ${pending.length} document(s) with ${allConflicts.length} conflict(s) to resolve.`);
+      } else {
+        toast(`Processed ${pending.length} document(s) successfully!`);
+        openProfileModal(true);
+      }
+    }
+
+    function openConflictModal(profileId, conflicts) {
+      document.getElementById("pcf-profile-id").value = profileId;
+      const list = document.getElementById("pcf-list");
+      list.innerHTML = conflicts.map((c, idx) => `
+        <div style="border:1px solid var(--fp-border);border-radius:8px;padding:10px;background:rgba(255,255,255,0.02);" data-conflict-key="${esc(c.key)}">
+          <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+            <span style="font-size:12.5px;font-weight:600;color:var(--fp-cyan);">${esc(c.key)}</span>
+            ${c.source_file ? `<span class="badge">${esc(c.source_file)}</span>` : ""}
+          </div>
+          <div class="stack" style="gap:6px;">
+            <label class="row" style="font-size:12.5px;cursor:pointer;gap:8px;">
+              <input type="radio" name="pcf_${idx}" value="${esc(String(c.existing_value))}" checked />
+              <span><strong>Existing:</strong> ${esc(String(c.existing_value))}</span>
+            </label>
+            <label class="row" style="font-size:12.5px;cursor:pointer;gap:8px;">
+              <input type="radio" name="pcf_${idx}" value="${esc(String(c.new_value))}" />
+              <span><strong>New Document:</strong> ${esc(String(c.new_value))}</span>
+            </label>
+          </div>
+        </div>
+      `).join("");
+      openModal("profileConflictModal");
+    }
+
+    document.getElementById("profileConflictForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const profileId = document.getElementById("pcf-profile-id").value;
+      const prof = STATE.profiles.find(p => p.id == profileId);
+      if (!prof) return closeModal("profileConflictModal");
+
+      const updatedData = Object.assign({}, prof.data || {});
+      document.querySelectorAll("#pcf-list > div").forEach((box, idx) => {
+        const key = box.dataset.conflictKey;
+        const checked = box.querySelector(`input[name="pcf_${idx}"]:checked`);
+        if (key && checked) updatedData[key] = checked.value;
+      });
+
+      try {
+        await api(`/api/v1/profiles/${profileId}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ data: updatedData })
+        });
+        closeModal("profileConflictModal");
+        await loadProfiles();
+        document.getElementById("profileSelect").value = String(profileId);
+        renderSelectedProfile();
+        toast("Conflict choices applied!");
+      } catch (err) { toast(err.message, "err"); }
+    });
+
+    async function inspectRemoteForm() {
+      const url = document.getElementById("form-target-url").value.trim();
+      const prof = getActiveProfile();
+      try {
+        if (STATE.demoMode) return toast("Run python run.py for live form DOM inspection.", "err");
+        const res = await api("/api/v1/forms/inspect", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url, profile_id: prof?.id || null })
+        });
+        document.getElementById("formRunSummary").textContent = `Detected ${res.forms_count} form(s), ${res.fields_count} fields, ${(res.matches || []).filter(m => m.matched_profile_key).length} semantic matches.`;
+        renderFormMatches(res.matches || [], null, null);
+        toast("Form inspection complete.");
+      } catch (err) { toast(err.message, "err"); }
+    }
+
+    async function runRemoteAutofill() {
+      const url = document.getElementById("form-target-url").value.trim();
+      const prof = getActiveProfile();
+      const dry_run = document.getElementById("autofill-dry-run").checked;
+      const auto_submit = document.getElementById("autofill-submit").checked;
+      toast("Executing Playwright autofill…");
+      try {
+        if (STATE.demoMode) return toast("Run python run.py for live Playwright autofill.", "err");
+        const res = await api("/api/v1/forms/autofill", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url, profile_id: prof?.id || null, dry_run, auto_submit })
+        });
+        document.getElementById("formRunSummary").textContent = `Filled ${res.fields_filled}/${res.fields_detected} fields (Dry Run: ${res.dry_run}).`;
+        renderFormMatches(res.matches || [], res.before_screenshot, res.after_screenshot);
+        toast(`Autofill complete (${res.fields_filled} fields populated).`);
+      } catch (err) { toast(err.message, "err"); }
+    }
+
+    async function launchHeadedAssistant() {
+      const url = document.getElementById("form-target-url").value.trim() || "https://www.google.com";
+      const prof = getActiveProfile();
+      try {
+        if (STATE.demoMode) return toast("Run python run.py to launch headed Chrome.", "err");
+        const res = await api("/api/v1/forms/interactive-session", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url, profile_id: prof?.id || null })
+        });
+        toast(res.message || "Headed Chrome launched with FlowPilot widget.");
+      } catch (err) { toast(err.message, "err"); }
+    }
+
+    function renderFormMatches(matches, beforeShot, afterShot) {
+      document.getElementById("formMatchesCard").style.display = "block";
+      const matchedCount = matches.filter(m => m.matched_profile_key).length;
+      document.getElementById("formMatchesBadge").textContent = `${matchedCount} / ${matches.length} matched`;
+      document.getElementById("formMatchesBody").innerHTML = matches.map(m => `
+        <tr>
+          <td><strong>${esc(m.field?.label || m.field?.name || m.field?.field_id)}</strong></td>
+          <td style="font-family:var(--fp-mono);font-size:11px;color:var(--fp-muted);">${esc(m.field?.selector)}</td>
+          <td>${m.matched_profile_key ? `<span class="badge badge-cyan">${esc(m.matched_profile_key)}</span>` : "—"}</td>
+          <td style="font-family:var(--fp-mono);font-size:12px;">${esc(m.value_to_fill ?? "")}</td>
+          <td><span class="badge ${m.confidence >= 0.7 ? "badge-emerald" : ""}">${Math.round((m.confidence || 0) * 100)}%</span></td>
+        </tr>`).join("");
+      const shots = document.getElementById("formScreenshotsRow");
+      shots.innerHTML = [beforeShot && ["Before Fill", `${getApiBase()}/api/v1/screenshots/${beforeShot.split(/[\\/]/).pop()}`], afterShot && ["After Fill", `${getApiBase()}/api/v1/screenshots/${afterShot.split(/[\\/]/).pop()}`]]
+        .filter(Boolean).map(([lbl, src]) => `
+          <div class="gallery-card" onclick="openLightbox('${esc(src)}','${lbl}')">
+            <img class="gallery-thumb" style="height:200px;" src="${esc(src)}" alt="${lbl}" />
+            <div class="gallery-body"><strong>${lbl}</strong></div>
+          </div>`).join("");
+    }
+
+    function runPlaygroundAutofill() {
+      const p = getActiveProfile();
+      if (!p) return;
+      [...document.querySelectorAll(".pg-field")].forEach((inp, idx) => {
+        setTimeout(() => {
+          inp.value = p.data?.[inp.dataset.key] || "";
+          inp.classList.add("field-filled-flash");
+          setTimeout(() => inp.classList.remove("field-filled-flash"), 900);
+        }, idx * 85);
+      });
+      toast(`Populated sandbox using '${p.name}'.`);
+    }
+    function clearPlayground() { document.querySelectorAll(".pg-field").forEach(i => i.value = ""); }
+
+    // SESSION VAULT
+    async function loadSessions() {
+      try { STATE.sessions = STATE.demoMode ? DEMO_DATA.sessions : await api("/api/v1/sessions/"); }
+      catch { STATE.sessions = DEMO_DATA.sessions; }
+      const tSel = document.getElementById("t-session");
+      if (tSel) tSel.innerHTML = `<option value="">None (Public)</option>` + STATE.sessions.map(s => `<option value="${esc(s.session_name)}">${esc(s.session_name)} (${s.cookie_count} cookies)</option>`).join("");
+      const grid = document.getElementById("sessionsGrid");
+      if (!STATE.sessions.length) {
+        grid.innerHTML = `<div class="card" style="grid-column:1/-1;text-align:center;padding:36px;"><p style="color:var(--fp-muted);">No saved auth sessions yet. Record a headed Playwright session or import cookies.</p></div>`;
+      } else {
+        grid.innerHTML = STATE.sessions.map(s => `
+          <div class="card stack" style="gap:10px;">
+            <div class="row" style="justify-content:space-between;align-items:center;">
+              <div class="row" style="gap:6px;align-items:center;">
+                <strong>${esc(s.session_name)}</strong>
+                <button class="icon-btn" title="Rename session" onclick="renameSession('${esc(s.session_name)}')" style="width:24px;height:24px;font-size:12px;"><span style="display:inline-block;transform:scaleX(-1);">✎</span></button>
+              </div>
+              <span class="badge badge-emerald">${s.cookie_count} cookies</span>
+            </div>
+            <div class="row">
+              ${s.has_local_storage ? `<span class="badge badge-cyan">localStorage (${s.local_storage_keys_count})</span>` : ""}
+              <span class="badge">${(s.file_size_bytes || 0).toLocaleString()} B</span>
+            </div>
+            <div style="font-family:var(--fp-mono);font-size:11px;color:var(--fp-muted);">${esc((s.domains || []).slice(0, 3).join(", ") || "No domains")}</div>
+            <div class="row" style="margin-top:auto;">
+              <button class="btn btn-sm btn-cyan" onclick="testSession('${esc(s.session_name)}')">Verify</button>
+              <button class="btn btn-sm btn-danger" onclick="deleteSession('${esc(s.session_name)}')">Delete</button>
+            </div>
+          </div>`).join("");
+      }
+      renderDashboard();
+    }
+
+    function renameSession(oldName) {
+      if (STATE.demoMode) return toast("Run python run.py to rename sessions.", "err");
+      document.getElementById("rns-old").value = oldName;
+      const inp = document.getElementById("rns-new");
+      inp.value = oldName;
+      openModal("renameSessionModal");
+      setTimeout(() => { inp.focus(); inp.select(); }, 50);
+    }
+
+    document.getElementById("renameSessionForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const oldName = document.getElementById("rns-old").value;
+      const newName = document.getElementById("rns-new").value.trim();
+      if (!newName || newName === oldName) {
+        closeModal("renameSessionModal");
+        return;
+      }
+      try {
+        const res = await api(`/api/v1/sessions/${encodeURIComponent(oldName)}/rename`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ new_name: newName })
+        });
+        closeModal("renameSessionModal");
+        await Promise.all([loadSessions(), loadTargets()]);
+        toast(`Renamed session to '${res.session_name}'.`);
+      } catch (err) { toast(err.message, "err"); }
+    });
+
+    document.getElementById("recordSessionForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      if (STATE.demoMode) return toast("Run python run.py to record a headed Playwright session.", "err");
+      const btn = document.getElementById("recordSessionBtn");
+      btn.disabled = true; btn.innerHTML = `<span class="spinner"></span> Waiting for browser…`;
+      try {
+        const res = await api("/api/v1/sessions/record-headed", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            session_name: document.getElementById("rs-name").value.trim() || null,
+            url: document.getElementById("rs-url").value.trim() || "https://www.google.com",
+            timeout_seconds: Number(document.getElementById("rs-timeout").value) || 120
+          })
+        });
+        closeModal("recordSessionModal"); await loadSessions(); toast(res.message || "Session recorded.");
+      } catch (err) { toast(err.message, "err"); }
+      finally { btn.disabled = false; btn.textContent = "Launch Browser"; }
+    });
+
+    document.getElementById("importSessionForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      let cookies = [], local_storage = {};
+      try {
+        if (document.getElementById("is-cookies").value.trim()) cookies = JSON.parse(document.getElementById("is-cookies").value);
+        if (document.getElementById("is-ls").value.trim()) local_storage = JSON.parse(document.getElementById("is-ls").value);
+      } catch { return toast("Invalid cookies or localStorage JSON.", "err"); }
+      const session_name = document.getElementById("is-name").value.trim();
+      try {
+        if (STATE.demoMode) DEMO_DATA.sessions.unshift({ session_name, cookie_count: cookies.length, domains: ["imported"], has_local_storage: Object.keys(local_storage).length > 0, local_storage_keys_count: Object.keys(local_storage).length, file_size_bytes: 512 });
+        else await api("/api/v1/sessions/upload", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session_name, cookies, local_storage }) });
+        closeModal("importSessionModal"); await loadSessions(); toast(`Imported session '${session_name}'.`);
+      } catch (err) { toast(err.message, "err"); }
+    });
+
+    async function testSession(name) {
+      const url = prompt(`Enter protected URL to verify session '${name}':`, "https://example.com");
+      if (!url) return;
+      if (STATE.demoMode) return toast("Run python run.py for live Playwright session verification.", "err");
+      try {
+        const res = await api("/api/v1/sessions/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session_name: name, url }) });
+        toast(`Session '${name}' verified — HTTP ${res.status_code} (${res.title})`);
+        if (res.screenshot) openLightbox(res.screenshot, `${name} · ${res.title}`);
+      } catch (err) { toast(err.message, "err"); }
+    }
+
+    async function deleteSession(name) {
+      try {
+        if (STATE.demoMode) DEMO_DATA.sessions = DEMO_DATA.sessions.filter(s => s.session_name !== name);
+        else await api(`/api/v1/sessions/${encodeURIComponent(name)}`, { method: "DELETE" });
+        await loadSessions(); toast(`Deleted session '${name}'.`);
+      } catch (err) { toast(err.message, "err"); }
+    }
+
+    // INTERACTIONS: NAV, TABS, SPOTLIGHT, COMMAND PALETTE, ASCII FIELD
+    document.querySelectorAll(".nav-item").forEach(btn => btn.addEventListener("click", () => switchView(btn.dataset.view)));
+    document.getElementById("toggleSidebarBtn").addEventListener("click", () => document.getElementById("appShell").classList.toggle("collapsed"));
+    document.getElementById("modeToggleBtn").addEventListener("click", () => {
+      setModeUI(!STATE.demoMode);
+      toast(`Switched to ${STATE.demoMode ? "Demo Simulation" : "Live API"} mode.`);
+      loadTargets(); loadEvents(); loadProfiles(); loadSessions(); loadChannels();
+    });
+
+    document.getElementById("scrapeTabs").addEventListener("click", e => {
+      const btn = e.target.closest(".tab-btn");
+      if (!btn) return;
+      document.querySelectorAll("#scrapeTabs .tab-btn").forEach(b => b.classList.toggle("active", b === btn));
+      document.querySelectorAll("#scrapeResultsWrap .tab-panel").forEach(p => p.classList.toggle("active", p.id === `tab-${btn.dataset.tab}`));
+    });
+
+    document.addEventListener("mousemove", e => {
+      const card = e.target.closest(".card");
+      if (card) {
+        const r = card.getBoundingClientRect();
+        card.style.setProperty("--mx", `${e.clientX - r.left}px`);
+        card.style.setProperty("--my", `${e.clientY - r.top}px`);
+      }
+      window.__FP_MOUSE__ = { x: e.clientX, y: e.clientY };
+    });
+
+    const CMD_ITEMS = [
+      { label: "Mission Control", hint: "Dashboard", run: () => switchView("dashboard") },
+      { label: "Instant Scraper & Gemini VLM", hint: "Scraper", run: () => switchView("scraper") },
+      { label: "Feature Showcase & Visual Audit", hint: "Audit", run: () => switchView("showcase") },
+      { label: "Monitored Portals Observer", hint: "Targets", run: () => switchView("targets") },
+      { label: "Register New Monitoring Portal", hint: "Action", run: () => { switchView("targets"); openModal("targetModal"); } },
+      { label: "State Diff & Notification Gateway", hint: "Events", run: () => switchView("events") },
+      { label: "Form Autofill Studio & PDF Vault", hint: "Autofill", run: () => switchView("forms") },
+      { label: "Session Vault (Playwright Auth)", hint: "Sessions", run: () => switchView("sessions") }
+    ];
+
+    function renderCmd(filter = "") {
+      const q = filter.toLowerCase();
+      const items = CMD_ITEMS.filter(c => c.label.toLowerCase().includes(q) || c.hint.toLowerCase().includes(q));
+      const list = document.getElementById("cmdList");
+      list.innerHTML = items.map((c, i) => `<button class="cmd-item ${i === 0 ? "selected" : ""}" data-idx="${i}"><span>${esc(c.label)}</span><span class="kbd">${esc(c.hint)}</span></button>`).join("");
+      list.querySelectorAll(".cmd-item").forEach((btn, i) => btn.addEventListener("click", () => { items[i].run(); closeModal("cmdOverlay"); }));
+    }
+
+    function openCmd() {
+      openModal("cmdOverlay");
+      const inp = document.getElementById("cmdInput");
+      inp.value = ""; renderCmd(); setTimeout(() => inp.focus(), 20);
+    }
+    document.getElementById("openCmdBtn").addEventListener("click", openCmd);
+    document.getElementById("cmdInput").addEventListener("input", e => renderCmd(e.target.value));
+    document.getElementById("cmdOverlay").addEventListener("click", e => { if (e.target.id === "cmdOverlay") closeModal("cmdOverlay"); });
+
+    document.addEventListener("keydown", e => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openCmd(); }
+      if (e.key === "Escape") {
+        ["cmdOverlay", "targetModal", "profileModal", "recordSessionModal", "importSessionModal", "lightboxOverlay"].forEach(closeModal);
+        closePresentation();
+      }
+      if (document.getElementById("presOverlay").classList.contains("open")) {
+        if (e.key === "ArrowRight") stepPres(1);
+        if (e.key === "ArrowLeft") stepPres(-1);
+      }
+    });
+
+    (function initFlowPilotBackdrop() {
+      const canvas = document.getElementById("fp-flow-canvas");
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      const GRID = 64;
+      let width = 0, height = 0, dpr = 1;
+      let nodes = [], edges = [], pulses = [], frames = [];
+      let rafId = null;
+      let isPaused = false;
+
+      function buildTopology() {
+        nodes = [];
+        edges = [];
+        pulses = [];
+        frames = [];
+        const cols = Math.max(4, Math.floor(width / 192));
+        const rows = Math.max(3, Math.floor(height / 192));
+        const xStep = width / cols;
+        const yStep = height / rows;
+
+        // Place subtle pipeline observer nodes snapped to the 64px telemetry grid
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const rawX = (c + 0.3 + ((r * 37 + c * 17) % 10) * 0.04) * xStep;
+            const rawY = (r + 0.3 + ((c * 29 + r * 13) % 10) * 0.04) * yStep;
+            const x = Math.round(rawX / GRID) * GRID;
+            const y = Math.round(rawY / GRID) * GRID;
+            nodes.push({
+              x, y,
+              phase: (r * 1.3 + c * 0.9) % (Math.PI * 2),
+              isAlertNode: (r + c) % 4 === 0
+            });
+          }
+        }
+
+        // Connect neighboring nodes with orthogonal (circuit/workflow) routes
+        for (let i = 0; i < nodes.length; i++) {
+          for (let j = i + 1; j < nodes.length; j++) {
+            const a = nodes[i], b = nodes[j];
+            const dist = Math.hypot(a.x - b.x, a.y - b.y);
+            if (dist > 90 && dist < 310 && (i + j) % 2 === 0) {
+              const midX = b.x;
+              const midY = a.y;
+              edges.push({ a, b, midX, midY, len1: Math.abs(midX - a.x), len2: Math.abs(b.y - midY) });
+            }
+          }
+        }
+
+        // Create traveling state-diff & crawl signal packets along workflow edges
+        const pulseCount = Math.min(26, Math.max(10, Math.floor(edges.length * 0.45)));
+        for (let i = 0; i < pulseCount; i++) {
+          if (!edges.length) break;
+          pulses.push({
+            edgeIdx: Math.floor(Math.random() * edges.length),
+            t: Math.random(),
+            speed: 0.0022 + Math.random() * 0.0024,
+            kind: i % 3 === 0 ? "diff" : "crawl"
+          });
+        }
+
+        // Create subtle Vision-LLM grounding brackets (DOM element focus boxes)
+        for (let i = 0; i < 4; i++) {
+          frames.push(spawnFocusFrame(i * 2200));
+        }
+      }
+
+      function spawnFocusFrame(delayMs = 0) {
+        const w = GRID * (2 + Math.floor(Math.random() * 3));
+        const h = GRID * (1 + Math.floor(Math.random() * 2));
+        const maxCols = Math.max(1, Math.floor((width - w - GRID) / GRID));
+        const maxRows = Math.max(1, Math.floor((height - h - GRID) / GRID));
+        return {
+          x: (1 + Math.floor(Math.random() * maxCols)) * GRID,
+          y: (1 + Math.floor(Math.random() * maxRows)) * GRID,
+          w, h,
+          born: performance.now() + delayMs,
+          life: 6200 + Math.random() * 3400,
+          accent: Math.random() > 0.45 ? "cyan" : "emerald"
+        };
+      }
+
+      function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        canvas.style.width = width + "px";
+        canvas.style.height = height + "px";
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        buildTopology();
+      }
+      resize();
+      window.addEventListener("resize", resize);
+
+      function drawBrackets(x, y, w, h, alpha, accent) {
+        const c = accent === "emerald" ? `rgba(32, 215, 97, ${alpha})` : `rgba(138, 233, 255, ${alpha})`;
+        const fill = accent === "emerald" ? `rgba(32, 215, 97, ${alpha * 0.14})` : `rgba(138, 233, 255, ${alpha * 0.12})`;
+        const arm = 12;
+        ctx.fillStyle = fill;
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = c;
+        ctx.lineWidth = 1.15;
+        ctx.beginPath();
+        // Top-left
+        ctx.moveTo(x, y + arm); ctx.lineTo(x, y); ctx.lineTo(x + arm, y);
+        // Top-right
+        ctx.moveTo(x + w - arm, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + arm);
+        // Bottom-right
+        ctx.moveTo(x + w, y + h - arm); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w - arm, y + h);
+        // Bottom-left
+        ctx.moveTo(x + arm, y + h); ctx.lineTo(x, y + h); ctx.lineTo(x, y + h - arm);
+        ctx.stroke();
+      }
+
+      function draw(now) {
+        ctx.clearRect(0, 0, width, height);
+        const m = window.__FP_MOUSE__ || { x: -999, y: -999 };
+
+        // 1. Subtle Vision-LLM grounding focus frames
+        for (let i = 0; i < frames.length; i++) {
+          const f = frames[i];
+          const age = now - f.born;
+          if (age < 0) continue;
+          if (age > f.life) {
+            frames[i] = spawnFocusFrame(600 + Math.random() * 1600);
+            continue;
+          }
+          const progress = age / f.life;
+          const env = Math.sin(progress * Math.PI);
+          drawBrackets(f.x, f.y, f.w, f.h, env * 0.24, f.accent);
+        }
+
+        // 2. Orthogonal workflow routing traces
+        ctx.lineWidth = 1;
+        for (let i = 0; i < edges.length; i++) {
+          const e = edges[i];
+          const dist = Math.min(
+            Math.hypot(e.a.x - m.x, e.a.y - m.y),
+            Math.hypot(e.b.x - m.x, e.b.y - m.y),
+            Math.hypot(e.midX - m.x, e.midY - m.y)
+          );
+          const prox = dist < 210 ? (1 - dist / 210) : 0;
+          ctx.strokeStyle = prox > 0.1
+            ? `rgba(138, 233, 255, ${(0.055 + prox * 0.2).toFixed(3)})`
+            : "rgba(138, 233, 255, 0.048)";
+          ctx.beginPath();
+          ctx.moveTo(e.a.x, e.a.y);
+          ctx.lineTo(e.midX, e.midY);
+          ctx.lineTo(e.b.x, e.b.y);
+          ctx.stroke();
+        }
+
+        // 3. Traveling state-change & crawl signal packets
+        for (let i = 0; i < pulses.length; i++) {
+          const p = pulses[i];
+          const e = edges[p.edgeIdx];
+          if (!e) continue;
+          p.t += p.speed;
+          if (p.t >= 1) {
+            p.t = 0;
+            p.edgeIdx = Math.floor(Math.random() * edges.length);
+            continue;
+          }
+          const total = e.len1 + e.len2 || 1;
+          const d = p.t * total;
+          let px, py;
+          if (d <= e.len1) {
+            const k = e.len1 ? d / e.len1 : 0;
+            px = e.a.x + (e.midX - e.a.x) * k;
+            py = e.a.y;
+          } else {
+            const k = e.len2 ? (d - e.len1) / e.len2 : 0;
+            px = e.midX;
+            py = e.midY + (e.b.y - e.midY) * k;
+          }
+          const isDiff = p.kind === "diff";
+          const glow = ctx.createRadialGradient(px, py, 0, px, py, 10);
+          glow.addColorStop(0, isDiff ? "rgba(32, 215, 97, 0.85)" : "rgba(138, 233, 255, 0.82)");
+          glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(px, py, 10, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = isDiff ? "#20d761" : "#8ae9ff";
+          ctx.beginPath();
+          ctx.arc(px, py, 1.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 4. Observer nodes & cursor-responsive rings
+        for (let i = 0; i < nodes.length; i++) {
+          const n = nodes[i];
+          const d = Math.hypot(n.x - m.x, n.y - m.y);
+          const prox = d < 190 ? (1 - d / 190) : 0;
+          const breath = (Math.sin(now * 0.0018 + n.phase) + 1) * 0.5;
+          const alpha = 0.14 + breath * 0.14 + prox * 0.55;
+          ctx.fillStyle = n.isAlertNode
+            ? `rgba(32, 215, 97, ${alpha.toFixed(3)})`
+            : `rgba(138, 233, 255, ${alpha.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(n.x, n.y, 1.8 + prox * 1.4, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (prox > 0.15) {
+            ctx.strokeStyle = n.isAlertNode
+              ? `rgba(32, 215, 97, ${(prox * 0.35).toFixed(3)})`
+              : `rgba(138, 233, 255, ${(prox * 0.35).toFixed(3)})`;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.arc(n.x, n.y, 6 + prox * 6, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+
+        if (!isPaused) {
+          rafId = requestAnimationFrame(draw);
+        } else {
+          rafId = null;
+        }
+      }
+
+      let isPageVisible = !document.hidden;
+      let isWindowFocused = document.hasFocus();
+      let isMouseOnScreen = true;
+      let isManualLiteMode = false;
+      const liteToggleBtn = document.getElementById("liteModeToggle");
+
+      function syncPauseState() {
+        const shouldPause = isManualLiteMode || !isPageVisible || !isWindowFocused || !isMouseOnScreen;
+        if (shouldPause === isPaused) return;
+        isPaused = shouldPause;
+        document.body.classList.toggle("fp-paused", isPaused);
+        if (isPaused) {
+          if (rafId !== null) {
+            cancelAnimationFrame(rafId);
+            rafId = null;
+          }
+        } else if (rafId === null) {
+          rafId = requestAnimationFrame(draw);
+        }
+      }
+
+      if (liteToggleBtn) {
+        liteToggleBtn.addEventListener("click", () => {
+          isManualLiteMode = !isManualLiteMode;
+          document.body.classList.toggle("fp-lite", isManualLiteMode);
+          liteToggleBtn.setAttribute("aria-pressed", String(isManualLiteMode));
+          liteToggleBtn.setAttribute(
+            "data-tooltip",
+            isManualLiteMode
+              ? "Resume animations & visual effects"
+              : "Pause all animations & heavy effects (Lite Mode)"
+          );
+          syncPauseState();
+        });
+      }
+
+      document.addEventListener("visibilitychange", () => {
+        isPageVisible = !document.hidden;
+        syncPauseState();
+      });
+      window.addEventListener("blur", () => {
+        isWindowFocused = false;
+        syncPauseState();
+      });
+      window.addEventListener("focus", () => {
+        isWindowFocused = true;
+        syncPauseState();
+      });
+      document.documentElement.addEventListener("mouseleave", () => {
+        isMouseOnScreen = false;
+        syncPauseState();
+      });
+      document.documentElement.addEventListener("mouseenter", () => {
+        isMouseOnScreen = true;
+        syncPauseState();
+      });
+      document.addEventListener("mousemove", () => {
+        if (!isMouseOnScreen) {
+          isMouseOnScreen = true;
+          syncPauseState();
+        }
+      }, { passive: true });
+
+      syncPauseState();
+      if (!isPaused) {
+        rafId = requestAnimationFrame(draw);
+      }
+    })();
+
+    boot();
+  </script>
+</body>
+</html>
