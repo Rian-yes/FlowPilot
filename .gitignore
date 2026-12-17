@@ -1,0 +1,28 @@
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Environment variables & secrets
+.env
+backend/.env
+
+# Python cache & test artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Databases & runtime storage
+*.db
+*.sqlite
+*.sqlite3
+storage/
+backend/storage/
+
+# Temporary / local artifacts
+*.docx
+config.yml
+test_screenshot.png
+FlowPilot.zip
+changedetection.io/
+test portal/
