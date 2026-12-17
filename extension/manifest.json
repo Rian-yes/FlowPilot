@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "FlowPilot Companion",
+  "version": "1.0.0",
+  "description": "Client-side Visual Element Picker, Session Vault Sync, and Universal Form Autofill for FlowPilot.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "cookies",
+    "storage"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "FlowPilot Companion"
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
+}
