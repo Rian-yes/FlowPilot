@@ -186,3 +186,63 @@ async def test_form_autofiller_live_browser_simulation():
     assert result.submitted is True
     assert result.before_screenshot is not None
     assert result.after_screenshot is not None
+
+def test_hungarian_fuzzy_date_and_aria_fields():
+    html = """
+    <html><body>
+      <form id="adv-form">
+        <label for="f-name">First Name</label>
+        <input id="f-name" name="fname" type="text" />
+        <label for="full-n">Full Name</label>
+        <input id="full-n" name="applicant_name" type="text" />
+        <label for="bday">DOB</label>
+        <input id="bday" name="birth_date" type="date" />
+      </form>
+      <div role="listitem">
+        <div role="heading">ABC ID</div>
+        <div role="textbox" aria-label="ABC ID" contenteditable="true"></div>
+      </div>
+    </body></html>
+    """
+    insp = FormInspector.inspect_html(html, base_url="http://test.local")
+    all_fields = list(insp.forms[0].fields) + list(insp.standalone_fields)
+    profile = {
+        "first_name": "Adi",
+        "full_name": "Adi Rehan",
+        "date_of_birth": "14 Dec, 2005",
+        "abc_id": "ABC99887766",
+    }
+    matches = FormMatcher.match_fields(all_fields, profile)
+    by_id = {m.field.field_id: m for m in matches}
+
+    assert by_id["f-name"].matched_profile_key == "first_name"
+    assert by_id["full-n"].matched_profile_key == "full_name"
+    assert by_id["bday"].matched_profile_key == "date_of_birth"
+    assert by_id["bday"].value_to_fill == "2005-12-14"
+
+    aria_match = next(m for m in matches if m.field.tag == "div")
+    assert aria_match.matched_profile_key == "abc_id"
+    assert aria_match.value_to_fill == "ABC99887766"
+
+def test_learned_mappings_and_resume_pdf_endpoints():
+    with TestClient(app) as client:
+        # 1. Create / update learned field mapping
+        res = client.post("/api/v1/forms/mappings", json={
+            "domain": "jobs.example.com",
+            "selector": "#custom-abc-input",
+            "profile_key": "abc_id",
+            "field_label": "ABC ID"
+        })
+        assert res.status_code == 201
+        mid = res.json()["id"]
+
+        list_res = client.get("/api/v1/forms/mappings?domain=jobs.example.com")
+        assert list_res.status_code == 200
+        assert any(m["selector"] == "#custom-abc-input" and m["profile_key"] == "abc_id" for m in list_res.json())
+
+        del_res = client.delete(f"/api/v1/forms/mappings/{mid}")
+        assert del_res.status_code == 200
+
+        # 2. Missing resume PDF returns 404
+        miss_res = client.get("/api/v1/profiles/999999/resume.pdf")
+        assert miss_res.status_code == 404

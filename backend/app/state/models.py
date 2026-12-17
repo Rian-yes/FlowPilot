@@ -61,3 +61,14 @@ class UserProfile(Base):
     created_at = Column(DateTime, default=utc_now)
     updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
 
+class LearnedFieldMapping(Base):
+    """User-taught domain-specific CSS selector -> profile_key mapping."""
+    __tablename__ = "learned_field_mappings"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    domain = Column(String(256), nullable=False, index=True)
+    selector = Column(String(512), nullable=False)
+    profile_key = Column(String(128), nullable=False)
+    field_label = Column(String(256), nullable=True)
+    created_at = Column(DateTime, default=utc_now)
+

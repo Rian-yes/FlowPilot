@@ -1,3 +1,5 @@
+import datetime
+import difflib
 import re
 from typing import Any, Dict, List, Optional, Tuple
 from app.forms.schemas import FieldMatch, FormFieldInfo
@@ -56,17 +58,261 @@ class FormMatcher:
         "new-password": "password",
     }
 
+    ABBREVIATIONS: Dict[str, str] = {
+        "dob": "date of birth",
+        "bday": "birthday",
+        "fname": "first name",
+        "lname": "last name",
+        "mname": "middle name",
+        "tel": "phone",
+        "ph": "phone",
+        "mob": "mobile",
+        "addr": "address",
+        "org": "organization",
+        "dept": "department",
+        "uni": "university",
+        "exp": "experience",
+        "pwd": "password",
+        "cgpa": "cumulative grade point average",
+        "gpa": "grade point average",
+        "dl": "drivers license",
+        "pin": "postal code",
+        "zip": "postal code",
+    }
+
+    @classmethod
+    def _expand_abbreviations(cls, text: str) -> str:
+        tokens = re.split(r"[\s_\-/]+", text.lower().strip())
+        expanded = [cls.ABBREVIATIONS.get(t, t) for t in tokens if t]
+        return " ".join(expanded)
+
+    @classmethod
+    def normalize_date_iso(cls, val: Any) -> Optional[str]:
+        """Converts common date formats (e.g. '14 Dec, 2005', '14/12/2005') to YYYY-MM-DD."""
+        s = str(val or "").strip()
+        if not s:
+            return None
+        if re.match(r"^\d{4}-\d{2}-\d{2}$", s):
+            return s
+        for fmt in ("%d %b, %Y", "%d %B, %Y", "%d %b %Y", "%d %B %Y", "%d/%m/%Y", "%d-%m-%Y", "%m/%d/%Y", "%Y/%m/%d"):
+            try:
+                return datetime.datetime.strptime(s, fmt).strftime("%Y-%m-%d")
+            except ValueError:
+                continue
+        return None
+
+    @staticmethod
+    def _hungarian_max_assign(score_matrix: List[List[float]]) -> Dict[int, int]:
+        """Solves maximum-weight bipartite matching (returns row_idx -> col_idx) using Kuhn-Munkres."""
+        n_rows = len(score_matrix)
+        n_cols = len(score_matrix[0]) if n_rows else 0
+        if n_rows == 0 or n_cols == 0:
+            return {}
+
+        n = max(n_rows, n_cols)
+        max_val = max((score_matrix[r][c] for r in range(n_rows) for c in range(n_cols)), default=0.0)
+        cost = [[max_val for _ in range(n)] for _ in range(n)]
+        for r in range(n_rows):
+            for c in range(n_cols):
+                cost[r][c] = max_val - score_matrix[r][c]
+
+        u = [0.0] * (n + 1)
+        v = [0.0] * (n + 1)
+        p = [0] * (n + 1)
+        way = [0] * (n + 1)
+
+        for i in range(1, n + 1):
+            p[0] = i
+            j0 = 0
+            minv = [float("inf")] * (n + 1)
+            used = [False] * (n + 1)
+            while True:
+                used[j0] = True
+                i0 = p[j0]
+                delta = float("inf")
+                j1 = 0
+                for j in range(1, n + 1):
+                    if not used[j]:
+                        cur = cost[i0 - 1][j - 1] - u[i0] - v[j]
+                        if cur < minv[j]:
+                            minv[j] = cur
+                            way[j] = j0
+                        if minv[j] < delta:
+                            delta = minv[j]
+                            j1 = j
+                for j in range(n + 1):
+                    if used[j]:
+                        u[p[j]] += delta
+                        v[j] -= delta
+                    else:
+                        minv[j] -= delta
+                j0 = j1
+                if p[j0] == 0:
+                    break
+            while True:
+                j1 = way[j0]
+                p[j0] = p[j1]
+                j0 = j1
+                if j0 == 0:
+                    break
+
+        assignment: Dict[int, int] = {}
+        for j in range(1, n + 1):
+            if p[j] != 0 and p[j] - 1 < n_rows and j - 1 < n_cols:
+                if score_matrix[p[j] - 1][j - 1] > 0:
+                    assignment[p[j] - 1] = j - 1
+        return assignment
+
     @classmethod
     def match_fields(cls, fields: List[FormFieldInfo], profile: Dict[str, Any]) -> List[FieldMatch]:
-        """Matches a list of detected form fields against the given profile dictionary."""
-        matches: List[FieldMatch] = []
+        """Matches detected form fields globally against the profile using multi-signal scoring + Hungarian assignment."""
+        if not fields:
+            return []
+
         normalized_profile = {cls._clean_str(k): (k, v) for k, v in profile.items() if v is not None}
 
+        # Build candidate keys available in profile (or synthesizable)
+        candidate_keys: List[str] = []
+        for k, v in profile.items():
+            if v is not None and str(v).strip() != "":
+                candidate_keys.append(k)
+        for canon_k in cls.PATTERNS.keys():
+            if canon_k not in candidate_keys and cls._can_synthesize(canon_k, profile):
+                candidate_keys.append(canon_k)
+
+        if not candidate_keys:
+            return [cls.match_single_field(f, profile, normalized_profile) for f in fields]
+
+        # Score matrix: rows = fields, cols = candidate_keys
+        score_matrix: List[List[float]] = []
+        reason_matrix: List[List[str]] = []
         for field in fields:
-            match = cls.match_single_field(field, profile, normalized_profile)
-            matches.append(match)
+            row_scores: List[float] = []
+            row_reasons: List[str] = []
+            for key in candidate_keys:
+                sc, rsn = cls._score_pair(field, key, profile, normalized_profile)
+                row_scores.append(sc)
+                row_reasons.append(rsn)
+            score_matrix.append(row_scores)
+            reason_matrix.append(row_reasons)
+
+        assigned = cls._hungarian_max_assign(score_matrix)
+        matches: List[FieldMatch] = []
+
+        for f_idx, field in enumerate(fields):
+            chosen_col = assigned.get(f_idx)
+            best_score = score_matrix[f_idx][chosen_col] if chosen_col is not None else 0.0
+            best_key = candidate_keys[chosen_col] if chosen_col is not None else None
+            best_reason = reason_matrix[f_idx][chosen_col] if chosen_col is not None else ""
+
+            # Fallback for duplicate/confirmation fields (e.g. standalone email) with strong direct signal
+            if not best_key or best_score < 0.5:
+                greedy = cls.match_single_field(field, profile, normalized_profile)
+                if greedy.matched_profile_key and greedy.confidence >= 0.65:
+                    matches.append(greedy)
+                    continue
+
+            if best_key and best_score >= 0.5:
+                val = cls._get_profile_value(best_key, profile)
+                if val is not None:
+                    if field.type == "date":
+                        iso = cls.normalize_date_iso(val)
+                        if iso:
+                            val = iso
+                    elif field.tag == "select" and field.options:
+                        matched_opt = cls._match_select_option(val, field.options)
+                        val = matched_opt if matched_opt is not None else val
+
+                    matches.append(FieldMatch(
+                        field=field,
+                        matched_profile_key=best_key,
+                        value_to_fill=val,
+                        confidence=round(best_score, 2),
+                        match_reason=best_reason,
+                    ))
+                    continue
+
+            matches.append(FieldMatch(
+                field=field,
+                matched_profile_key=None,
+                value_to_fill=None,
+                confidence=0.0,
+                match_reason="No confident profile match found",
+            ))
 
         return matches
+
+    @classmethod
+    def _score_pair(
+        cls,
+        field: FormFieldInfo,
+        key: str,
+        raw_profile: Dict[str, Any],
+        normalized_profile: Dict[str, Tuple[str, Any]],
+    ) -> Tuple[float, str]:
+        """Computes multi-signal matching score (0.0 - 1.0) for a (field, profile_key) pair."""
+        if field.autocomplete:
+            ac = field.autocomplete.lower().strip()
+            if ac in cls.AUTOCOMPLETE_MAP and cls.AUTOCOMPLETE_MAP[ac] == key:
+                return 1.0, f"Exact HTML autocomplete='{ac}' match"
+
+        if field.type == "email":
+            if "email" in key.lower() or "mail" in key.lower():
+                return (0.98 if (field.name or "").lower() == "email" else 0.95), "HTML input type='email'"
+            return 0.0, ""
+        if field.type == "tel":
+            if any(t in key.lower() for t in ("phone", "tel", "mobile", "fax", "contact")):
+                return 0.95, "HTML input type='tel'"
+            return 0.0, ""
+        if field.type == "password":
+            return (0.95, "HTML input type='password'") if "pass" in key.lower() or "pwd" in key.lower() else (0.0, "")
+
+        texts_to_score = [
+            (field.name or "", 1.0, "name"),
+            (field.field_id or "", 0.95, "id"),
+            (field.label or "", 0.90, "label"),
+            (field.placeholder or "", 0.80, "placeholder"),
+        ]
+        best_score = 0.0
+        best_reason = ""
+        clean_key = cls._clean_str(key)
+        expanded_key = cls._expand_abbreviations(key)
+        patterns = cls.PATTERNS.get(key, [])
+
+        for text, weight, src_name in texts_to_score:
+            if not text:
+                continue
+            clean_text = cls._clean_str(text)
+            expanded_text = cls._expand_abbreviations(text)
+
+            if clean_text == clean_key:
+                sc = 0.96 * weight
+                if sc > best_score:
+                    best_score, best_reason = sc, f"Exact match on {src_name} ('{text}') with '{key}'"
+            elif len(clean_key) >= 3 and clean_key in clean_text:
+                sc = 0.88 * weight
+                if sc > best_score:
+                    best_score, best_reason = sc, f"Key '{key}' matched {src_name} ('{text}')"
+
+            for pat in patterns:
+                clean_pat = cls._clean_str(pat)
+                if clean_text == clean_pat or re.search(rf"\b{re.escape(pat.lower())}\b", text.lower()):
+                    sc = 0.90 * weight
+                    if sc > best_score:
+                        best_score, best_reason = sc, f"Pattern match '{pat}' on {src_name} ('{text}')"
+                elif clean_pat in clean_text and len(clean_pat) >= 4:
+                    sc = 0.75 * weight
+                    if sc > best_score:
+                        best_score, best_reason = sc, f"Substring match '{pat}' in {src_name} ('{text}')"
+
+            # Fuzzy similarity boost with abbreviation expansion
+            sim = difflib.SequenceMatcher(None, expanded_text, expanded_key).ratio()
+            if sim >= 0.72:
+                sc = min(0.86, sim) * weight
+                if sc > best_score:
+                    best_score, best_reason = sc, f"Fuzzy match ({int(sim * 100)}%) on {src_name} ('{text}')"
+
+        return best_score, best_reason
 
     @classmethod
     def match_single_field(

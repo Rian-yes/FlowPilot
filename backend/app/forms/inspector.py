@@ -54,7 +54,8 @@ class FormInspector:
                 )
             )
 
-        # Inspect standalone inputs (SPA / modern component structures)
+        # Inspect standalone inputs (SPA / modern component structures & ARIA textboxes)
+        aria_selector = {"role": ["textbox", "combobox"]}
         for element in soup.find_all(["input", "select", "textarea"]):
             if not isinstance(element, Tag) or id(element) in fields_in_forms:
                 continue
@@ -69,6 +70,15 @@ class FormInspector:
             if inp_type in cls.IGNORED_INPUT_TYPES:
                 continue
 
+            field_info = cls._parse_field(element, soup, None, len(standalone_fields))
+            standalone_fields.append(field_info)
+
+        # Also inspect ARIA role="textbox" / role="combobox" / contenteditable elements (e.g. Google Forms, custom React widgets)
+        for element in soup.find_all(attrs=aria_selector):
+            if not isinstance(element, Tag) or element.name.lower() in ("input", "select", "textarea"):
+                continue
+            if id(element) in fields_in_forms:
+                continue
             field_info = cls._parse_field(element, soup, None, len(standalone_fields))
             standalone_fields.append(field_info)
 
@@ -169,6 +179,13 @@ class FormInspector:
         if element.get("title"):
             return element["title"].strip()
 
+        # 6. Question container (e.g. Google Forms [role="listitem"] -> [role="heading"])
+        listitem = element.find_parent(attrs={"role": "listitem"})
+        if listitem:
+            heading = listitem.find(attrs={"role": "heading"})
+            if heading and heading.get_text(strip=True):
+                return heading.get_text(strip=True)[:100]
+
         return None
 
     @classmethod
@@ -217,6 +234,10 @@ class FormInspector:
             if form_selector:
                 return f'{form_selector} {tag}[placeholder="{placeholder}"]'
             return f'{tag}[placeholder="{placeholder}"]'
+
+        role = element.get("role")
+        if role:
+            return f'{tag}[role="{role}"]'
 
         # Fallback to nth-of-type
         if form_selector:

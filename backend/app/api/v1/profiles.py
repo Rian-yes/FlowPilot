@@ -1,9 +1,12 @@
 import logging
 from typing import List, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import flag_modified
 
+from app.config import settings
 from app.forms.pdf_extractor import PDFProfileExtractor
 from app.forms.schemas import ProfileConflict, ProfileCreate, ProfileResponse, ProfileUpdate, ProfileUploadResponse
 from app.state.database import get_db
@@ -17,21 +20,49 @@ DEFAULT_SEED_PROFILE = {
     "is_default": True,
     "data": {
         "first_name": "Alex",
+        "middle_name": "James",
         "last_name": "Mercer",
-        "full_name": "Alex Mercer",
+        "preferred_name": "Alex",
+        "full_name": "Alex James Mercer",
+        "gender": "Male",
+        "date_of_birth": "1994-08-14",
+        "nationality": "United States",
         "email": "alex.mercer@flowpilot.dev",
+        "secondary_email": "alex.mercer.personal@gmail.com",
         "phone": "+1 (555) 234-5678",
         "address": "742 Evergreen Terrace",
+        "address2": "Suite 1400, Floor 4",
         "city": "Springfield",
         "state": "Oregon",
         "zip_code": "97477",
         "country": "United States",
         "company": "FlowPilot Technologies",
         "job_title": "Senior Automation Engineer",
+        "target_role": "Lead Distributed Systems & Automation Engineer",
+        "industry": "Software & Cloud Infrastructure",
+        "experience_years": "8+",
+        "employment_type": "Full-time",
+        "notice_period": "Immediate / 2 Weeks",
+        "current_salary": "$195,000 USD",
+        "expected_salary": "$225,000 USD",
+        "work_authorization": "Yes",
+        "degree": "Master of Science in Computer Science",
+        "field_of_study": "Distributed Systems & Machine Learning",
+        "university": "University of California, Berkeley",
+        "graduation_year": "2018",
+        "gpa": "3.92 / 4.0",
+        "primary_skills": "Python, Go, TypeScript, Rust, C++",
+        "frameworks": "FastAPI, React, Playwright, Scrapling, Next.js, PyTorch",
+        "databases": "PostgreSQL, Redis, ClickHouse, SQLite, MongoDB",
+        "cloud_platforms": "AWS, Kubernetes, Docker, Terraform, GitHub Actions",
+        "certifications": "AWS Certified Solutions Architect Professional, CKA",
         "website": "https://flowpilot.dev",
         "linkedin": "https://linkedin.com/in/alex-mercer-automation",
         "github": "https://github.com/flowpilot-demo",
+        "twitter": "https://x.com/flowpilot_dev",
         "summary": "Full-stack engineer specializing in autonomous web state observers and robust headless automation.",
+        "cover_letter": "I am passionate about autonomous systems that bridge web data extraction with robust operational state tracking.",
+        "key_achievement": "Architected an autonomous web state verification cluster processing 15M+ DOM updates daily with 99.98% uptime.",
     },
 }
 
@@ -53,6 +84,11 @@ async def list_profiles(db: AsyncSession = Depends(get_db)):
         await db.commit()
         await db.refresh(seed)
         return [seed]
+
+    if not any(p.is_default for p in profiles):
+        profiles[0].is_default = True
+        await db.commit()
+        await db.refresh(profiles[0])
 
     return profiles
 
@@ -87,7 +123,7 @@ async def upload_profile_pdf(
     file: UploadFile = File(...),
     profile_name: Optional[str] = Form(None),
     is_default: bool = Form(False),
-    target_profile_id: Optional[int] = Form(None),
+    target_profile_id: Optional[str] = Form(None),
     db: AsyncSession = Depends(get_db),
 ):
     """Accepts a PDF resume/marksheet/document, extracts all fields, and either creates a new
@@ -113,8 +149,12 @@ async def upload_profile_pdf(
     raw_snippet = extracted.pop("_raw_text_snippet", "")
 
     # Merge into an existing persona if target_profile_id is supplied
-    if target_profile_id is not None:
-        existing_profile = await db.get(UserProfile, target_profile_id)
+    parsed_target_id: Optional[int] = None
+    if target_profile_id is not None and str(target_profile_id).strip().isdigit():
+        parsed_target_id = int(str(target_profile_id).strip())
+
+    if parsed_target_id is not None:
+        existing_profile = await db.get(UserProfile, parsed_target_id)
         if not existing_profile:
             raise HTTPException(status_code=404, detail="Target profile not found.")
 
@@ -158,8 +198,15 @@ async def upload_profile_pdf(
                 conflicts.append(ProfileConflict(key=target_key, existing_value=old_val, new_value=new_val))
 
         existing_profile.data = merged_data
+        flag_modified(existing_profile, "data")
         await db.commit()
         await db.refresh(existing_profile)
+
+        resumes_dir = settings.STORAGE_DIR / "resumes"
+        resumes_dir.mkdir(parents=True, exist_ok=True)
+        resume_file = resumes_dir / f"profile_{existing_profile.id}.pdf"
+        if not resume_file.exists():
+            resume_file.write_bytes(content)
 
         msg = f"Merged '{filename}' into '{existing_profile.name}': {len(added_fields)} added, {len(conflicts)} conflict(s)."
         return ProfileUploadResponse(
@@ -203,12 +250,25 @@ async def upload_profile_pdf(
     await db.commit()
     await db.refresh(profile)
 
+    # Persist original PDF for <input type="file"> auto-attach during autofill
+    resumes_dir = settings.STORAGE_DIR / "resumes"
+    resumes_dir.mkdir(parents=True, exist_ok=True)
+    (resumes_dir / f"profile_{profile.id}.pdf").write_bytes(content)
+
     return ProfileUploadResponse(
         profile=ProfileResponse.model_validate(profile),
         extracted_data=extracted,
         raw_snippet=raw_snippet,
         message=f"Profile '{name}' successfully extracted and saved."
     )
+
+@router.get("/{profile_id}/resume.pdf")
+async def get_profile_resume_pdf(profile_id: int):
+    """Serves the stored PDF resume for a persona so extensions/autofillers can attach it to file inputs."""
+    pdf_path = settings.STORAGE_DIR / "resumes" / f"profile_{profile_id}.pdf"
+    if not pdf_path.is_file():
+        raise HTTPException(status_code=404, detail="No stored PDF resume for this profile.")
+    return FileResponse(pdf_path, media_type="application/pdf", filename="resume.pdf")
 
 @router.get("/{profile_id}", response_model=ProfileResponse)
 async def get_profile(profile_id: int, db: AsyncSession = Depends(get_db)):
@@ -247,6 +307,12 @@ async def delete_profile(profile_id: int, db: AsyncSession = Depends(get_db)):
     profile = await db.get(UserProfile, profile_id)
     if not profile:
         raise HTTPException(status_code=404, detail="Profile not found.")
+    was_default = bool(profile.is_default)
     await db.delete(profile)
     await db.commit()
+    if was_default:
+        first_rem = (await db.execute(select(UserProfile).order_by(UserProfile.id.asc()).limit(1))).scalars().first()
+        if first_rem:
+            first_rem.is_default = True
+            await db.commit()
     return None

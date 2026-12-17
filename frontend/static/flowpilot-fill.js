@@ -123,12 +123,32 @@
         key_achievement: ["key_achievement", "accomplishment", "major_project", "project_highlight", "achievements"]
     };
 
+    function normalizeDateISO(val) {
+        const s = String(val || "").trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+        const dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+        if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, "0")}-${dmy[1].padStart(2, "0")}`;
+        const parsed = new Date(s);
+        if (!isNaN(parsed.getTime())) {
+            const y = parsed.getFullYear(), m = String(parsed.getMonth() + 1).padStart(2, "0"), d = String(parsed.getDate()).padStart(2, "0");
+            if (y > 1900 && y < 2100) return `${y}-${m}-${d}`;
+        }
+        return s;
+    }
+
     // Helper: Set native reactive value
     function setNativeValue(element, value) {
         if (!element || value === undefined || value === null) return;
-        const valStr = String(value);
+        let valStr = String(value);
 
-        if (element instanceof HTMLSelectElement) {
+        if (element.tagName && element.tagName.toLowerCase() === 'input' && (element.getAttribute('type') || '').toLowerCase() === 'date') {
+            valStr = normalizeDateISO(valStr);
+        }
+
+        if (element.isContentEditable || (element.getAttribute && element.getAttribute('role') === 'textbox')) {
+            element.focus();
+            element.textContent = valStr;
+        } else if (element instanceof HTMLSelectElement) {
             let matched = false;
             for (let opt of element.options) {
                 if (opt.value.toLowerCase() === valStr.toLowerCase() || opt.text.toLowerCase().includes(valStr.toLowerCase())) {

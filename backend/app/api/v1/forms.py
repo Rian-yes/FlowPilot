@@ -20,8 +20,9 @@ from app.forms.schemas import (
     InteractiveSessionRequest,
     InteractiveSessionResponse,
 )
+from pydantic import BaseModel
 from app.state.database import get_db
-from app.state.models import UserProfile
+from app.state.models import LearnedFieldMapping, UserProfile
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/forms", tags=["Forms"])
@@ -58,9 +59,11 @@ async def inspect_page_forms(payload: InspectRequest, db: AsyncSession = Depends
         if prof:
             profile_data = prof.data
     else:
-        # Check for default profile
-        stmt = select(UserProfile).where(UserProfile.is_default == True)
-        prof = (await db.execute(stmt)).scalar_one_or_none()
+        # Check for default profile, falling back to any existing profile
+        stmt = select(UserProfile).where(UserProfile.is_default == True).limit(1)
+        prof = (await db.execute(stmt)).scalars().first()
+        if not prof:
+            prof = (await db.execute(select(UserProfile).limit(1))).scalars().first()
         if prof:
             profile_data = prof.data
 
@@ -87,8 +90,8 @@ async def autofill_form(payload: FormAutofillRequest, db: AsyncSession = Depends
         profile_data = prof.data
     else:
         # Fetch default profile
-        stmt = select(UserProfile).where(UserProfile.is_default == True)
-        prof = (await db.execute(stmt)).scalar_one_or_none()
+        stmt = select(UserProfile).where(UserProfile.is_default == True).limit(1)
+        prof = (await db.execute(stmt)).scalars().first()
         if prof:
             profile_data = prof.data
         else:
@@ -177,8 +180,8 @@ async def launch_interactive_session(payload: InteractiveSessionRequest, db: Asy
             profile_data = prof.data
             profile_name = prof.name
     else:
-        stmt = select(UserProfile).where(UserProfile.is_default == True)
-        prof = (await db.execute(stmt)).scalar_one_or_none()
+        stmt = select(UserProfile).where(UserProfile.is_default == True).limit(1)
+        prof = (await db.execute(stmt)).scalars().first()
         if prof:
             profile_data = prof.data
             profile_name = prof.name
@@ -209,3 +212,68 @@ async def launch_interactive_session(payload: InteractiveSessionRequest, db: Asy
         profile_name=profile_name,
         message=f"Headed Chrome assistant launched for '{payload.url}' with persona '{profile_name}'. Look at the opened browser window and click the floating ⚡ FlowPilot icon!"
     )
+
+class LearnedMappingCreate(BaseModel):
+    domain: str
+    selector: str
+    profile_key: str
+    field_label: Optional[str] = None
+
+@router.get("/mappings")
+async def list_learned_mappings(domain: Optional[str] = None, db: AsyncSession = Depends(get_db)):
+    """Lists user-taught field mappings, optionally filtered by domain."""
+    stmt = select(LearnedFieldMapping)
+    if domain:
+        stmt = stmt.where(LearnedFieldMapping.domain == domain.lower().strip())
+    rows = (await db.execute(stmt)).scalars().all()
+    return [
+        {
+            "id": r.id,
+            "domain": r.domain,
+            "selector": r.selector,
+            "profile_key": r.profile_key,
+            "field_label": r.field_label,
+        }
+        for r in rows
+    ]
+
+@router.post("/mappings", status_code=201)
+async def save_learned_mapping(payload: LearnedMappingCreate, db: AsyncSession = Depends(get_db)):
+    """Upserts a learned (domain, selector) -> profile_key mapping."""
+    dom = payload.domain.lower().strip()
+    sel = payload.selector.strip()
+    if not dom or not sel or not payload.profile_key.strip():
+        raise HTTPException(status_code=400, detail="domain, selector, and profile_key are required.")
+
+    stmt = select(LearnedFieldMapping).where(
+        LearnedFieldMapping.domain == dom,
+        LearnedFieldMapping.selector == sel,
+    )
+    existing = (await db.execute(stmt)).scalar_one_or_none()
+    if existing:
+        existing.profile_key = payload.profile_key.strip()
+        existing.field_label = payload.field_label
+        await db.commit()
+        await db.refresh(existing)
+        return {"id": existing.id, "domain": existing.domain, "selector": existing.selector, "profile_key": existing.profile_key}
+
+    mapping = LearnedFieldMapping(
+        domain=dom,
+        selector=sel,
+        profile_key=payload.profile_key.strip(),
+        field_label=payload.field_label,
+    )
+    db.add(mapping)
+    await db.commit()
+    await db.refresh(mapping)
+    return {"id": mapping.id, "domain": mapping.domain, "selector": mapping.selector, "profile_key": mapping.profile_key}
+
+@router.delete("/mappings/{mapping_id}")
+async def delete_learned_mapping(mapping_id: int, db: AsyncSession = Depends(get_db)):
+    """Deletes a learned field mapping by ID."""
+    row = await db.get(LearnedFieldMapping, mapping_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Mapping not found.")
+    await db.delete(row)
+    await db.commit()
+    return {"success": True}

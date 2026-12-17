@@ -151,14 +151,41 @@ class FormAutofiller:
                                 execution_log.append(f"Toggled checkbox '{field.selector}' to {bool(val)}")
                                 fields_filled += 1
                             elif field.type == "radio":
-                                await locator.check(timeout=3000)
-                                execution_log.append(f"Selected radio button '{field.selector}'")
+                                # Check matching radio option by value or label text
+                                radio_name = field.name
+                                clicked_radio = False
+                                if radio_name:
+                                    radios = page.locator(f"input[type='radio'][name='{radio_name}']")
+                                    r_count = await radios.count()
+                                    val_low = str(val).strip().lower()
+                                    for r_idx in range(r_count):
+                                        r_loc = radios.nth(r_idx)
+                                        r_val = (await r_loc.get_attribute("value") or "").strip().lower()
+                                        if r_val == val_low or (val_low in r_val and len(val_low) >= 2):
+                                            await r_loc.check(timeout=3000)
+                                            clicked_radio = True
+                                            break
+                                if not clicked_radio:
+                                    await locator.check(timeout=3000)
+                                execution_log.append(f"Selected radio button '{field.selector}' ({val})")
                                 fields_filled += 1
-                            else:
+                            elif field.tag not in ("input", "textarea", "select"):
+                                # ARIA role="textbox" / contenteditable element
                                 await locator.scroll_into_view_if_needed(timeout=2000)
                                 await locator.click(timeout=3000)
                                 await locator.fill(str(val), timeout=3000)
-                                execution_log.append(f"Filled '{field.selector}' with '{val}'")
+                                execution_log.append(f"Filled ARIA/contenteditable '{field.selector}' with '{val}'")
+                                fields_filled += 1
+                            else:
+                                fill_val = str(val)
+                                if field.type == "date":
+                                    iso_date = FormMatcher.normalize_date_iso(fill_val)
+                                    if iso_date:
+                                        fill_val = iso_date
+                                await locator.scroll_into_view_if_needed(timeout=2000)
+                                await locator.click(timeout=3000)
+                                await locator.fill(fill_val, timeout=3000)
+                                execution_log.append(f"Filled '{field.selector}' with '{fill_val}'")
                                 fields_filled += 1
                         except Exception as fill_err:
                             execution_log.append(f"Failed to fill field '{m.field.selector}': {fill_err}")
