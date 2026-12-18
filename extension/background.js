@@ -160,21 +160,45 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const json = await resp.json();
         if (!resp.ok) throw new Error(json.detail || `HTTP ${resp.status}`);
 
-        // Persist the new custom key + value into the backend persona if provided
-        if (raw.profile_id && !String(raw.profile_id).startsWith("local_") && raw.field_value) {
-          const pRes = await fetch(`${baseUrl}/api/v1/profiles/${raw.profile_id}`);
-          if (pRes.ok) {
-            const prof = await pRes.json();
-            const updatedData = Object.assign({}, prof.data || {}, { [raw.profile_key]: raw.field_value });
-            await fetch(`${baseUrl}/api/v1/profiles/${raw.profile_id}`, {
-              method: "PUT",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ data: updatedData })
-            });
+        // Persist the field key/value into the backend persona DB
+        let targetPid = (raw.profile_id && !String(raw.profile_id).startsWith("local_")) ? raw.profile_id : null;
+        if (!targetPid) {
+          const listRes = await fetch(`${baseUrl}/api/v1/profiles/`);
+          if (listRes.ok) {
+            const plist = await listRes.json();
+            const defProf = plist.find(p => p.is_default) || plist[0];
+            if (defProf) targetPid = defProf.id;
           }
         }
 
-        sendResponse({ ok: true, data: json });
+        let profileUpdated = false;
+        if (targetPid) {
+          const pRes = await fetch(`${baseUrl}/api/v1/profiles/${targetPid}`);
+          if (pRes.ok) {
+            const prof = await pRes.json();
+            const curData = Object.assign({}, prof.data || {});
+            const hasNewVal = raw.field_value !== null && raw.field_value !== undefined && String(raw.field_value).trim() !== "";
+            if (hasNewVal || !(raw.profile_key in curData)) {
+              curData[raw.profile_key] = hasNewVal ? String(raw.field_value).trim() : "";
+              const putRes = await fetch(`${baseUrl}/api/v1/profiles/${targetPid}`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ data: curData })
+              });
+              if (!putRes.ok) {
+                const errJson = await putRes.json().catch(() => ({}));
+                throw new Error(errJson.detail || `Profile update HTTP ${putRes.status}`);
+              }
+              profileUpdated = true;
+              // Sync localProfiles cache with persisted DB state
+              const lp = localProfiles.find(p => String(p.id) === String(targetPid));
+              if (lp) lp.data = curData;
+              await chrome.storage.local.set({ localProfiles });
+            }
+          }
+        }
+
+        sendResponse({ ok: true, data: json, profileUpdated });
       } catch (err) {
         // Still succeed locally if backend is offline
         sendResponse({ ok: true, offline: true, warning: err.message });

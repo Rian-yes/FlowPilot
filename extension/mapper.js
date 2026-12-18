@@ -172,7 +172,9 @@
           }
           target.style.outline = "2px solid #22c55e";
           popover.style.display = "none";
-          bar.querySelector("span").textContent = `✓ Saved & filled ${pKey} → ${activeSelector}`;
+          bar.querySelector("span").textContent = res.offline
+            ? `⚠ Saved locally only (${res.warning || "backend offline"})`
+            : (res.profileUpdated ? `✓ Saved ${pKey} to DB & filled` : `✓ Saved mapping ${pKey}`);
         }
       });
     };

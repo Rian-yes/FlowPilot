@@ -295,7 +295,8 @@ async def update_profile(profile_id: int, payload: ProfileUpdate, db: AsyncSessi
                 p.is_default = False
         profile.is_default = payload.is_default
     if payload.data is not None:
-        profile.data = payload.data
+        profile.data = dict(payload.data)
+        flag_modified(profile, "data")
 
     await db.commit()
     await db.refresh(profile)
